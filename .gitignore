@@ -14,6 +14,11 @@ cert.pem
 # Collected data (raw snapshots — can be large; never committed)
 data/raw/
 *.jsonl
+# Archives of collected data — data/raw_atlas.tar.gz (79MB) was committed by mistake
+# and is still in history; see the uncommit note in NEXT_APP_PLAN.md.
+data/*.tar.gz
+data/*.tar
+data/*.zip
 
 # Generated/processed data and model artifacts (re-creatable from raw via the pipeline)
 data/processed/
