@@ -1,0 +1,27 @@
+# /etc/systemd/system/ttc-route-shape.service
+# Snapshot every BUS route's official stop sequence and path geometry once a day.
+# This builds the history that route-change detection needs; a single snapshot proves nothing,
+# so the value of this unit is entirely in it having run yesterday too.
+[Unit]
+Description=TBS Bus — snapshot official route shapes (stop order + polyline)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/home/atlas/tbsbus/services/collector
+ExecStart=/home/atlas/tbsbus/services/collector/.venv/bin/python snapshot_routes.py
+Environment=DATA_DIR=/home/atlas/tbsbus/data/raw
+
+# ~1100 polite requests at 0.25s spacing is roughly 9 minutes; 30 is slack, not a target.
+TimeoutStartSec=30min
+# The collector and API matter more than this job: it is tiny, but it should always yield.
+MemoryMax=512M
+Nice=10
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+
+[Install]
+WantedBy=multi-user.target
