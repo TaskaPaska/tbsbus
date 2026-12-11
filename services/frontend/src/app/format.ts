@@ -1,5 +1,5 @@
-import { Strings } from './i18n';
-import { Arrival } from './models';
+import { Lang, Strings } from './i18n';
+import { Arrival, Stop } from './models';
 
 // Minute display. The model returns fractional minutes (e.g. 6.42); the user wants whole ones.
 export function roundMin(v: number | null | undefined): number {
@@ -36,4 +36,14 @@ export function deltaVsOfficial(a: Arrival, t: Strings): DeltaInfo | null {
   return d > 0
     ? { text: `${d} ${t.laterThanOfficial}`, tone: 'later' }
     : { text: `${-d} ${t.earlierThanOfficial}`, tone: 'earlier' };
+}
+
+/**
+ * The stop name to display in the active language.
+ *
+ * Falls back to the Georgian name whenever the English one is missing, which is the right
+ * default: TTC covers almost every stop, but a blank name would be worse than a Georgian one.
+ */
+export function stopName(s: Stop, lang: Lang): string {
+  return (lang === 'en' ? s.name_en : s.name) || s.name;
 }

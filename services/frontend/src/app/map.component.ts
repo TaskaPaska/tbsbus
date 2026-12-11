@@ -1,9 +1,11 @@
 import {
   AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy,
-  Output, SimpleChanges, ViewChild,
+  Output, SimpleChanges, ViewChild, inject,
 } from '@angular/core';
 import * as LeafletNS from 'leaflet';
 import 'leaflet.markercluster';
+import { stopName } from './format';
+import { I18nService } from './i18n';
 import { Stop } from './models';
 
 // leaflet.markercluster is a UMD plugin: it adds markerClusterGroup to the *global* `L`.
@@ -43,6 +45,8 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Output() stopPicked = new EventEmitter<Stop>();
 
   @ViewChild('host', { static: true }) host!: ElementRef<HTMLElement>;
+
+  private readonly i18n = inject(I18nService);
 
   private map?: LeafletNS.Map;
   private cluster?: LeafletNS.MarkerClusterGroup;
@@ -114,7 +118,9 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
     for (const s of this.stops) {
       if (s.lat == null || s.lon == null) { continue; }
       const m = L.circleMarker([s.lat, s.lon], this.style(s.id === this.selectedId));
-      m.bindTooltip(s.name, { direction: 'top', offset: [0, -6] });
+      // A function, not a string: markers are rebuilt only when the stop list changes, so a
+      // baked-in name would keep the old language after the user switches.
+      m.bindTooltip(() => stopName(s, this.i18n.lang()), { direction: 'top', offset: [0, -6] });
       m.on('click', () => this.stopPicked.emit(s));
       this.markers.set(s.id, m);
       layers.push(m);

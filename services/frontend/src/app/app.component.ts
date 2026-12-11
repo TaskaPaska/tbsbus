@@ -7,6 +7,7 @@ import { StopService, distanceMeters } from './stop.service';
 import { ArrivalsStore } from './arrivals.store';
 import { FavoritesService } from './favorites.service';
 import { I18nService, Lang } from './i18n';
+import { stopName } from './format';
 import { Stop } from './models';
 
 type Tab = 'nearby' | 'fav';
@@ -92,8 +93,12 @@ export class AppComponent implements OnInit, OnDestroy {
       list = list.filter(s => this.favorites.has(s.id));
     }
     if (q) {
+      // Search matches either language and the stop code, so typing "vake", "ვაკე" or the
+      // number off the sign all find the stop regardless of the UI language.
       list = list.filter(s =>
         s.name.toLowerCase().includes(q) ||
+        (s.name_en ?? '').toLowerCase().includes(q) ||
+        (s.code ?? '').toLowerCase().startsWith(q) ||
         (s.routes ?? []).some(r => r.toLowerCase().startsWith(q)));
     }
 
@@ -104,7 +109,7 @@ export class AppComponent implements OnInit, OnDestroy {
       list = [...list].sort((a, b) =>
         distanceMeters(lat, lon, a.lat, a.lon) - distanceMeters(lat, lon, b.lat, b.lon));
     } else if (q) {
-      list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+      list = [...list].sort((a, b) => this.name(a).localeCompare(this.name(b)));
     }
 
     this.visible = list.slice(0, MAX_CARDS);
@@ -135,9 +140,17 @@ export class AppComponent implements OnInit, OnDestroy {
     return this.i18n.distance(distanceMeters(this.userPos.lat, this.userPos.lon, s.lat, s.lon));
   }
 
+  /** The stop name in the active language, with the Georgian name as the fallback. */
+  name(s: Stop): string {
+    return stopName(s, this.i18n.lang());
+  }
+
   meta(s: Stop): string {
     const t = this.i18n.t();
     const parts: string[] = [];
+    // The code is the number printed on the sign at the stop, so it leads: it is what you
+    // read out to someone, and it is the same in both languages.
+    if (s.code) { parts.push(`#${s.code}`); }
     const d = this.distanceLabel(s);
     if (d) { parts.push(d); }
     if (s.routes?.length) { parts.push(`${s.routes.length} ${t.routes}`); }
