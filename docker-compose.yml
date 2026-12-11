@@ -1,12 +1,12 @@
-# dev orchestration — ერთი ბრძანებით ასაშვები სტეკი.
-#   docker compose up --build              # მთლიანი pipeline: kafka + collector + ingest + api + postgres
+# dev orchestration — the whole stack in one command.
+#   docker compose up --build              # full pipeline: kafka + collector + ingest + api + postgres
 #
-# ნაკადი (ფაზა 2): collector → JSONL (durable raw log) + Kafka topic → ingest consumer → Postgres
+# Flow (phase 2): collector -> JSONL (durable raw log) + Kafka topic -> ingest consumer -> Postgres
 #                  → detect_arrivals/build_features (batch, on-demand) → ML.
-# Kafka — single broker, KRaft რეჟიმი (ZooKeeper-ის გარეშე). 8GB კვანძისთვის heap შეზღუდულია.
+# Kafka — single broker, KRaft mode (no ZooKeeper). Heap is capped for an 8GB node.
 
 services:
-  # Kafka single broker, KRaft (broker+controller ერთ პროცესში, ZooKeeper-ის გარეშე).
+  # Kafka single broker, KRaft (broker+controller in one process, no ZooKeeper).
   kafka:
     image: apache/kafka:3.7.1
     environment:
@@ -15,19 +15,19 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      # ორი listener: PLAINTEXT (compose-ის შიგნით kafka:9092), PLAINTEXT_HOST (ჰოსტიდან localhost:29092).
+      # Two listeners: PLAINTEXT (kafka:9092 inside compose), PLAINTEXT_HOST (localhost:29092 from the host).
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29092
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-      # single broker → ყველა replication factor = 1.
+      # Single broker -> every replication factor = 1.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"   # 8GB კვანძი — heap-ი მცირე.
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"   # 8GB node — keep the heap small.
     ports:
-      - "29092:29092"          # ჰოსტიდან წვდომა (dev): localhost:29092
+      - "29092:29092"          # host access (dev): localhost:29092
     volumes:
       - kafka_data:/var/lib/kafka/data
     mem_limit: 1g
@@ -38,22 +38,22 @@ services:
       retries: 10
       start_period: 20s
 
-  # TTC API-ს poller -> JSONL (durable) + Kafka topic-ები. API_KEY collector/.env-დან.
+  # TTC API poller -> JSONL (durable) + Kafka topics. API_KEY comes from collector/.env.
   collector:
     build: ./services/collector
     env_file: ./services/collector/.env
     environment:
       DATA_DIR: /data
-      KAFKA_BOOTSTRAP: kafka:9092   # compose-ში Kafka ჩართულია; atlas-ზე (systemd) ეს ცვლადი არაა → JSONL only.
+      KAFKA_BOOTSTRAP: kafka:9092   # Kafka is on in compose; on atlas (systemd) this is unset -> JSONL only.
     volumes:
       - raw_data:/data
-    mem_limit: 128m            # მხოლოდ requests-ის ციკლია; ცოტა სჭირდება (tunable).
+    mem_limit: 128m            # just a request loop; it needs little (tunable).
     depends_on:
       kafka:
         condition: service_healthy
     restart: unless-stopped
 
-  # Kafka -> Postgres consumer. db.py services/processing-იდან (image-ში ერთად კოპირდება).
+  # Kafka -> Postgres consumer. db.py comes from services/processing (copied into the image).
   ingest:
     build:
       context: .
@@ -72,15 +72,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # თხელი Flask REST — ცოცხალი პროგნოზებს აწვდის. მოდელი image-შია ჩაშენებული.
+  # Thin Flask REST — serves live predictions. The model is baked into the image.
   api:
     build:
       context: .
       dockerfile: services/api/Dockerfile
-    env_file: ./services/collector/.env   # API_KEY-ს იზიარებს collector-თან.
+    env_file: ./services/collector/.env   # shares API_KEY with the collector.
     ports:
-      - "${API_PORT:-5000}:5000"   # host port override-ადია (მაგ. API_PORT=5001), თუ 5000 დაკავებულია.
-    mem_limit: 1g              # pandas + sklearn მოდელი 2 gunicorn worker-ში (tunable).
+      - "${API_PORT:-5000}:5000"   # host port is overridable (e.g. API_PORT=5001) if 5000 is taken.
+    mem_limit: 1g              # pandas + the sklearn model across 2 gunicorn workers (tunable).
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 30s
@@ -89,7 +89,7 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # მონაცემთა ნაკადის queryable საცავი (ETL/processing-ის სამიზნე).
+  # The queryable store for the data pipeline (the ETL/processing target).
   postgres:
     image: postgis/postgis:16-3.4
     environment:
@@ -107,10 +107,10 @@ services:
       timeout: 5s
       retries: 5
 
-  # --- Spark standalone cluster (ფაზა 3) — batch/on-demand, ამიტომ `spark` profile-ში ---
+  # --- Spark standalone cluster (phase 3) — batch/on-demand, hence the `spark` profile ---
   #   docker compose --profile spark up -d spark-master spark-worker
   #   docker compose --profile spark run --rm spark-submit
-  # დემოზე forge/laptop worker-ი იგივე image-ით უერთდება: SPARK_MASTER=spark://<atlas>:7077.
+  # For the demo a forge/laptop worker joins with the same image: SPARK_MASTER=spark://<atlas>:7077.
   spark-master:
     build:
       context: .
@@ -121,8 +121,8 @@ services:
     environment:
       SPARK_MASTER_HOST: spark-master
     ports:
-      - "8080:8080"   # Spark master-ის ვებ-ინტერფეისი
-      - "7077:7077"   # worker/submit-ის შესაერთებლად
+      - "8080:8080"   # the Spark master web UI
+      - "7077:7077"   # for workers and submits to connect
     mem_limit: 1g
 
   spark-worker:
@@ -133,11 +133,11 @@ services:
       SPARK_WORKER_CORES: "2"
       SPARK_WORKER_MEMORY: 1536m
     volumes:
-      - ./data/processed:/out   # executor აქ წერს CSV-ს (იგივე host dir, რაც spark-submit-ს)
+      - ./data/processed:/out   # the executor writes CSV here (the same host dir as spark-submit)
     depends_on: [spark-master]
     mem_limit: 2g
 
-  # feature-job-ის გამშვები (ერთჯერადი). `run --rm spark-submit` ასრულებს და გადის.
+  # Runner for the feature job (one-shot). `run --rm spark-submit` finishes and exits.
   spark-submit:
     image: ttc-spark
     profiles: ["spark"]
@@ -157,10 +157,10 @@ services:
     environment:
       SPARK_MASTER: spark://spark-master:7077
     volumes:
-      - ./data/processed:/out   # გამოსავალი CSV — ჰოსტიდან შესადარებლად
+      - ./data/processed:/out   # output CSV — for comparing from the host
     depends_on: [spark-master, spark-worker, postgres]
 
 volumes:
-  raw_data:     # collector-ის JSONL snapshot-ები
-  pgdata:       # PostgreSQL მონაცემები
-  kafka_data:   # Kafka log-ები (KRaft)
+  raw_data:     # the collector's JSONL snapshots
+  pgdata:       # PostgreSQL data
+  kafka_data:   # Kafka logs (KRaft)

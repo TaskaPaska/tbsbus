@@ -1,9 +1,10 @@
-# აპლიკაციის სერვისები — forge-ზე (ttc/role=compute). images ლოკალურად აიგება და
-# კვანძების containerd-ში შემოდის (იხ. README — image distribution). imagePullPolicy: IfNotPresent.
+# Application services — on forge (ttc/role=compute). Images are built locally and imported
+# into the nodes' containerd (see README — image distribution). imagePullPolicy: IfNotPresent.
 #
-# ⚠️ collector double-poll: atlas-ზე ttc-collector systemd უკვე აგროვებს. k3s collector-ის
-# გაშვებამდე გააჩერე systemd collector (`sudo systemctl stop ttc-collector`), თორემ TTC API
-# ორმაგად იპოლება. ეს collector demo-სთვისაა; durable always-on შეგროვება atlas systemd რჩება.
+# WARNING — collector double-poll: on atlas the ttc-collector systemd unit is already
+# collecting. Stop it (`sudo systemctl stop ttc-collector`) before running the k3s collector,
+# or the TTC API gets polled twice. The k3s collector is for the demo; durable always-on
+# collection stays with atlas systemd.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,7 +36,7 @@ spec:
             limits:   { memory: "128Mi" }
       volumes:
         - name: raw
-          emptyDir: {}      # demo-ში ephemeral; durable JSONL = atlas systemd collector
+          emptyDir: {}      # ephemeral in the demo; durable JSONL = the atlas systemd collector
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -52,7 +53,7 @@ spec:
     spec:
       nodeSelector: { ttc/role: compute }     # forge
       initContainers:
-        - name: wait-deps               # postgres + kafka მზადყოფნის მოლოდინი
+        - name: wait-deps               # wait for postgres + kafka to be ready
           image: busybox:1.36
           command: ["sh", "-c", "until nc -z postgres 5432 && nc -z kafka 9092; do echo waiting; sleep 3; done"]
       containers:
@@ -110,4 +111,4 @@ spec:
   ports:
     - port: 5000
       targetPort: 5000
-      nodePort: 30500        # წვდომა: http://<ნებისმიერი-კვანძის-ip>:30500/health
+      nodePort: 30500        # access: http://<any-node-ip>:30500/health

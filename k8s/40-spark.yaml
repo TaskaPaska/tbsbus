@@ -1,16 +1,17 @@
-# Spark standalone cluster k3s-ზე. master forge-ზე; worker — DaemonSet ყველა ttc/spark=true
-# კვანძზე (forge + 2 laptop = 3 worker). feature-job ამ cluster-ზე ნაწილდება (იხ. 50-...job).
+# Spark standalone cluster on k3s. The master on forge; the worker a DaemonSet on every
+# ttc/spark=true node (forge + 2 laptops = 3 workers). The feature job is distributed across
+# this cluster (see 50-...job).
 #
-# შენიშვნა: Spark standalone-ის master/worker DNS registration k8s-ში დელიკატურია — პირველ
-# გაშვებაზე შეამოწმე master UI (NodePort 30808): უნდა ჩანდეს 3 Alive Worker. თუ worker ვერ
-# რეგისტრირდება, ჩვეულებრივ SPARK_MASTER_HOST / headless DNS-ის საქმეა.
+# Note: master/worker DNS registration for Spark standalone is delicate on k8s — on the first
+# run check the master UI (NodePort 30808): it should show 3 Alive Workers. When a worker fails
+# to register it is usually a SPARK_MASTER_HOST / headless DNS matter.
 apiVersion: v1
 kind: Service
 metadata:
   name: spark-master
   namespace: ttc
 spec:
-  clusterIP: None            # headless — pod-ის stable DNS: spark-master.ttc.svc
+  clusterIP: None            # headless — the pod's stable DNS: spark-master.ttc.svc
   selector: { app: spark-master }
   ports:
     - { name: rpc, port: 7077, targetPort: 7077 }
@@ -41,7 +42,7 @@ spec:
       labels: { app: spark-master }
     spec:
       nodeSelector: { ttc/role: compute }      # forge
-      hostname: spark-master                   # სტაბილური hostname (bind/advertise-ისთვის)
+      hostname: spark-master                   # a stable hostname (for bind/advertise)
       containers:
         - name: spark-master
           image: ttc-spark:latest
@@ -79,4 +80,4 @@ spec:
             - { name: SPARK_WORKER_MEMORY, value: "1g" }
           resources:
             requests: { memory: "512Mi", cpu: "150m" }
-            limits:   { memory: "1536Mi" }      # 8GB laptop-ისთვის უსაფრთხო
+            limits:   { memory: "1536Mi" }      # safe for an 8GB laptop

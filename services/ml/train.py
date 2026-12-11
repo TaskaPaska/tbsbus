@@ -1,20 +1,20 @@
-"""მოდელის სწავლება და შეფასება — ფაზა (ML).
+"""Model training and evaluation — the ML phase.
 
-ვსწავლობთ ავტობუსის მოსვლამდე დარჩენილი წუთების პროგნოზს build_features.py-ის სასწავლო
-მონაცემებზე და ვადარებთ ორ baseline-ს: ოპერატორის საკუთარ `rt_min`-ს და განრიგისეულ `sched_min`-ს.
-სამიზნე — MAE < 3 წუთი და ორივე baseline-ის ჯობნა.
+We learn to predict the minutes remaining until a bus arrives, on build_features.py's
+training data, and compare against two baselines: the operator's own `rt_min` and the
+timetable `sched_min`. Target — MAE < 3 minutes, and beating both baselines.
 
-მნიშვნელოვანი: train/test დროის მიხედვით იყოფა (ადრინდელ დღეებზე ვსწავლობთ, ბოლო დღეზე ვამოწმებთ),
-შემთხვევით კი არა — ერთი ავტობუსის მიახლოების ჩანაწერები ძლიერ კორელირებულია, შემთხვევითი გაყოფა
-leakage-ს მისცემდა და ხელოვნურად ასწევდა შედეგს.
+Important: train/test is split by time (train on earlier days, test on the last day), not at
+random — the readings within one bus's approach are strongly correlated, so a random split
+would leak and inflate the score.
 
-feature-კონტრაქტი (SERVING_NUMERIC) განზრახ ემთხვევა იმას, რისი გამოთვლაც predict.py-ს
-*ცოცხლად* შეუძლია. build_features.py უფრო მეტ სვეტს აწარმოებს (ტრენდი + GPS-მანძილი), მაგრამ
-ისინი ნაგულისხმევად სწავლებაში არ მონაწილეობს — გაზომილი მიზეზით, იხ. EXPERIMENTAL_NUMERIC.
+The feature contract (SERVING_NUMERIC) deliberately matches what predict.py can compute
+*live*. build_features.py produces more columns (trend + GPS distance), but they take no part
+in training by default — for a measured reason, see EXPERIMENTAL_NUMERIC.
 
-გამოყენება:
+Usage:
     python train.py ../../data/processed/training.csv
-    python train.py training.csv --test-day 2026-09-02      # default: მონაცემების ბოლო დღე
+    python train.py training.csv --test-day 2026-09-02      # default: the last day in the data
 """
 import argparse
 import sys
@@ -30,42 +30,42 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 import joblib
 
-# საწარმოო feature-კონტრაქტი — ზუსტად ის სვეტები, რომელთა გამოთვლაც predict.py-ს ერთი ცოცხალი
-# arrival_times() call-იდან შეუძლია. predict.py-ის NUMERIC-ს ზუსტად უნდა დაემთხვეს.
+# The production feature contract — exactly the columns predict.py can compute from one live
+# arrival_times() call. Must match predict.py's NUMERIC exactly.
 SERVING_NUMERIC = ["rt_min", "sched_min", "hour", "dow"]
 
-# build_features.py-ის დამატებითი სვეტები, რომლებიც /predict-ს ცოცხლად *არ* აქვს (ტრენდს readings
-# history სჭირდება, GPS-ს — positions poll-ები). მხოლოდ კვლევისთვის, --with-experimental-ით.
+# Extra columns from build_features.py that /predict does *not* have live (trend needs reading
+# history, GPS needs position polls). Research only, via --with-experimental.
 #
-# 2026-09-03-ის გაზომვა (8 დღე, 7.08M სტრიქონი, test day 2026-09-02): ამ სვეტების დამატება
-# offline MAE-ს მხოლოდ 2.008 -> 1.996 წუთით აუმჯობესებს (0.012 წთ ≈ ხმაური), ხოლო *საწარმოოში*,
-# სადაც ისინი NaN-ია, შედეგს აუარესებს: 2.008 -> 2.078. ანუ ამ სვეტებზე დატრენილი მოდელი
-# ცოცხლად baseline-ს უფრო უახლოვდება, ვიდრე base-ზე დატრენილი. ამიტომ ნაგულისხმევად გამორთულია.
-# veh_* კონკრეტულად არაა სანდო: nextStopId მხოლოდ *მომდევნო* გაჩერებაზე მიმავალ ავტობუსს ამთხვევს,
-# ამიტომ veh_dist_m ≈ გაჩერებებს შორის მანძილი (მედიანა ~165მ), label_min-თან კორელაცია 0.016.
+# Measured 2026-09-03 (8 days, 7.08M rows, test day 2026-09-02): adding these columns improves
+# offline MAE only from 2.008 -> 1.996 min (0.012 min, i.e. noise), while *in production*,
+# where they are NaN, it makes the result worse: 2.008 -> 2.078. So a model trained on these
+# columns ends up closer to the baseline live than one trained on the base contract. Hence off by default.
+# veh_* in particular is not trustworthy: nextStopId only matches a bus whose *next* stop is
+# ours, so veh_dist_m ~ the spacing between stops (median ~165 m), correlating 0.016 with label_min.
 EXPERIMENTAL_NUMERIC = ["dt_since_prev_s", "rt_delta_min", "rt_rate", "stall_s",
                         "veh_dist_m", "veh_pos_age_s", "veh_candidates"]
 
 CATEGORICAL = ["route", "stop_id", "pattern"]
-# bucket-ების მიხედვით MAE-ის ჩვენებისთვის — რომ დავინახოთ სად სჯობს/ჩამორჩება მოდელი ოპერატორს.
+# For reporting MAE by bucket — to see where the model beats or trails the operator.
 RT_BUCKETS = [(-1, 2), (2, 5), (5, 10), (10, 20), (20, 999)]
-# RandomForest-ი მთელ მონაცემზე მეხსიერებას სჭამს (8GB კვანძები); ვსწავლობთ ნიმუშზე.
+# RandomForest on the full dataset eats memory (8GB nodes); we train it on a sample.
 RF_SAMPLE = 400_000
 
-# HGB-ის კონფიგურაცია ერთ ადგილას — retrain.py-იც ამასვე იძახებს, რომ განრიგით ავტომატურად
-# გადამზადებული მოდელი ხელით ნატრენინგისგან არ განსხვავდებოდეს.
+# The HGB configuration in one place — retrain.py calls this too, so a scheduled retrain
+# cannot drift away from a hand-trained model.
 HGB_PARAMS = dict(max_iter=300, learning_rate=0.1, max_depth=None, random_state=0)
 
 
 def make_hgb():
-    """საწარმოო მოდელი — ერთადერთი ადგილი, სადაც მისი პარამეტრები განისაზღვრება."""
+    """The production model — the single place its parameters are defined."""
     return HistGradientBoostingRegressor(categorical_features=CATEGORICAL, **HGB_PARAMS)
 
 
 def load(path: Path, test_day: str | None):
     df = pd.read_csv(path, dtype={"stop_id": str, "route": str, "pattern": str})
     df["day"] = df["ts"].str.slice(0, 10)
-    # ნაგულისხმევად ბოლო დღეს ვამოწმებთ — ასე ახალი მონაცემებით გაშვება კოდის შეცვლას არ ითხოვს.
+    # Default to the last day, so a run on fresh data needs no code change.
     day = test_day or df["day"].max()
     return df[df["day"] < day].copy(), df[df["day"] == day].copy(), day
 
@@ -78,9 +78,9 @@ def evaluate(name, y_true, y_pred, results, is_model=True):
 
 
 def evaluate_by_bucket(name, rt_min, y_true, y_pred):
-    """MAE-ი rt_min-ის დიაპაზონების მიხედვით — რომ დავინახოთ მოდელი ოპერატორს
-    შორ თუ ახლო პროგნოზებზე სჯობნის (ახლოს ოპერატორის GPS-ზე დაფუძნებული პროგნოზი
-    თავისთავად ზუსტდება — იქ ჯობნის საზღვარი ბუნებრივად ვიწროა).
+    """MAE by rt_min range — to see whether the model beats the operator on distant or on
+    nearby predictions (close in, the operator's GPS-based estimate sharpens by itself, so
+    the margin there is naturally narrow).
     """
     print(f"  {name}:", file=sys.stderr)
     for lo, hi in RT_BUCKETS:
@@ -98,8 +98,8 @@ def main():
     ap.add_argument("--model-out", type=Path, default=Path("model.joblib"), help="where to save the best model")
     ap.add_argument("--test-day", help="YYYY-MM-DD held-out day (default: last day present in the data)")
     ap.add_argument("--with-experimental", action="store_true",
-                    help="დაამატე ტრენდის/GPS სვეტები (იხ. EXPERIMENTAL_NUMERIC). მხოლოდ კვლევისთვის — "
-                         "ასეთი მოდელი predict.py-ს არ შეესაბამება და საწარმოოში უარეს შედეგს იძლევა")
+                    help="add the trend/GPS columns (see EXPERIMENTAL_NUMERIC). Research only — "
+                         "such a model does not match predict.py and scores worse in production")
     args = ap.parse_args()
 
     numeric = SERVING_NUMERIC + (EXPERIMENTAL_NUMERIC if args.with_experimental else [])
@@ -129,7 +129,7 @@ def main():
 
     print("\n=== Models (target: label_min) ===", file=sys.stderr)
 
-    # 1) Linear Regression — one-hot კატეგორიები + sched_min-ის იმპუტაცია.
+    # 1) Linear Regression — one-hot categories + sched_min imputation.
     pre = ColumnTransformer([
         ("num", SimpleImputer(strategy="median"), numeric),
         ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
@@ -138,7 +138,7 @@ def main():
     lin.fit(train[features], y_train)
     evaluate("LinearRegression", y_test, lin.predict(test[features]), results)
 
-    # 2) Random Forest — ნიმუშზე, კატეგორიები კოდებად.
+    # 2) Random Forest — on a sample, categories as codes.
     for c in CATEGORICAL:
         codes = pd.Categorical(train[c]).categories
         train[c + "_code"] = pd.Categorical(train[c], categories=codes).codes
@@ -151,9 +151,9 @@ def main():
     rf.fit(rf_train[rf_cols], rf_train["label_min"].values)
     evaluate(f"RandomForest (n={len(rf_train):,})", y_test, rf.predict(test[rf_cols]), results)
 
-    # 3) Hist Gradient Boosting — მთელ მონაცემზე, კატეგორიების ნატიური მხარდაჭერა, NaN-ს თავად ართმევს თავს.
-    # კატეგორიების სია სწავლებისას ფიქსირდება; test-ს *იმავე* კატეგორიებზე ვამაგრებთ, თორემ
-    # ორ მხარეს სხვადასხვა კოდირება მიიღება.
+    # 3) Hist Gradient Boosting — full data, native category support, handles NaN itself.
+    # The category list is fixed at training time; the test set is pinned to the *same*
+    # categories, or the two sides would be encoded differently.
     cats = {}
     for c in CATEGORICAL:
         train[c] = train[c].astype("category")
@@ -168,7 +168,7 @@ def main():
     evaluate_by_bucket("operator realtime (rt_min)", rt_test, y_test, rt_test)
     evaluate_by_bucket("HistGradientBoosting", rt_test, y_test, hgb_pred)
 
-    # შეჯამება — "საუკეთესო" მხოლოდ ნასწავლ მოდელებს შორის ვეძებთ, baseline-ები აქ არ ერევა.
+    # Summary — "best" is sought only among the trained models; baselines do not compete here.
     base = next(m for n, m, _ in results if n.startswith("operator"))
     best_name, best_mae, _ = min((r for r in results if r[2]), key=lambda x: x[1])
     print("\n=== Summary ===", file=sys.stderr)

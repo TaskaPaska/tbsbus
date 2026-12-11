@@ -1,7 +1,7 @@
 import { Strings } from './i18n';
 import { Arrival } from './models';
 
-// წუთების ჩვენება. მოდელი წილად წუთებს აბრუნებს (მაგ. 6.42) — მომხმარებელს მთელი წუთი უნდა.
+// Minute display. The model returns fractional minutes (e.g. 6.42); the user wants whole ones.
 export function roundMin(v: number | null | undefined): number {
   return v == null ? 0 : Math.max(0, Math.round(v));
 }
@@ -10,7 +10,7 @@ export function isNow(v: number | null | undefined): boolean {
   return roundMin(v) < 1;
 }
 
-/** დიდი ციფრი: „ახლა" ან „6 წთ". */
+/** The big number: "now" or "6 min". */
 export function bigLabel(v: number | null | undefined, t: Strings): string {
   return isNow(v) ? t.now : `${roundMin(v)} ${t.min}`;
 }
@@ -22,10 +22,12 @@ export interface DeltaInfo {
   tone: DeltaTone;
 }
 
-/** განსხვავება TTC-ის *ოფიციალურ პროგნოზთან* (და არა განრიგთან).
+/**
+ * Difference against TTC's *official prediction* (not against the timetable).
  *
- * სხვაობას უკვე *დამრგვალებულ* რიცხვებზე ვთვლით, რომ ეკრანზე ერთმანეთს არ ეწინააღმდეგებოდეს:
- * 5.6 -> "6 წთ" და 4.4 -> "4" რომ არ აჩვენოს "1 წუთით გვიან" 2-ის ნაცვლად.
+ * The difference is computed on the *already rounded* numbers, so the screen cannot
+ * contradict itself: 5.6 -> "6 min" and 4.4 -> "4" must not then read "1 minute later"
+ * instead of 2.
  */
 export function deltaVsOfficial(a: Arrival, t: Strings): DeltaInfo | null {
   if (a.operator_min == null) { return null; }

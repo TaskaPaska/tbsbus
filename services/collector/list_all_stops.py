@@ -1,11 +1,11 @@
-"""ქალაქის ყველა ავტობუსის გაჩერების ჩამონათვალი -> all_stops.json.
+"""Every bus stop in the city -> all_stops.json.
 
-განსხვავებით select_stops.py-სგან (რომელიც ირჩევს ~30 ყველაზე დაკავებულ გაჩერებას
-ტრენინგისთვის), აქ საჭირო არაა route-density scan — `stops()` ერთი გამოძახებით
-აბრუნებს მთელი ქალაქის სიას. ეს ფაილი frontend-ის "ჩემთან ახლოს" ძებნას ჭირდება
-(nearest-stop lookup მთელ ქალაქზე), არა მხოლოდ tracked_stops.json-ის ქვესიმრავლეს.
+Unlike select_stops.py (which picks the ~30 busiest stops for training), no route-density
+scan is needed here: one `stops()` call returns the whole city. The frontend's "near me"
+lookup needs this file — nearest-stop search across the full city, not just the subset in
+tracked_stops.json.
 
-გაშვება ერთჯერადია, სასურველია პერიოდულად თავიდან (გაჩერებები იშვიათად იცვლება).
+Run once, and occasionally again (stops change rarely).
 """
 import json
 from typing import Any, Dict
@@ -15,7 +15,7 @@ from ttc_client import TTCClient
 
 
 def bare_id(raw: Any) -> str:
-    """გაჩერების id მოდის '1:123' ფორმატში — ვშლით '1:' პრეფიქსს."""
+    """Stop ids arrive as '1:123'; strip the '1:' prefix."""
     s = str(raw)
     return s.split(":", 1)[1] if ":" in s else s
 

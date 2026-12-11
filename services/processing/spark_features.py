@@ -1,14 +1,14 @@
-"""განაწილებული feature engineering Apache Spark-ით — ფაზა 3.
+"""Distributed feature engineering with Apache Spark — phase 3.
 
-იგივეს აკეთებს, რასაც build_features.py, ოღონდ **განაწილებულად**: arrival_snapshot-ს კითხულობს
-Postgres-იდან JDBC-ით (partition-ებად id-ის მიხედვით), ანაწილებს lane-ებს worker-ებზე და
-თითო lane-ზე უშვებს *იმავე* `iter_approaches` ლოგიკას (applyInPandas). ანუ განაწილება ნამდვილია,
-მაგრამ ML-ის შედეგი უცვლელია — ბირთვი ერთი და იგივე, გადამოწმებული კოდია.
+Does the same job as build_features.py, but **distributed**: it reads arrival_snapshot from
+Postgres over JDBC (partitioned by id), spreads the lanes across workers and runs the *same*
+`iter_approaches` logic on each lane (applyInPandas). The distribution is real, but the ML
+result is unchanged — the core is the same, already-verified code.
 
-`--master`: dev-ში local[*] (ერთ JVM-ში, java საჭიროა); დემოზე spark://spark-master:7077,
-სადაც forge/laptop worker-ები master-ის URL-ით უერთდებიან — კოდის ცვლილების გარეშე.
+`--master`: local[*] in dev (one JVM, java required); spark://spark-master:7077 for the demo,
+where the forge/laptop workers join via the master's URL — no code change needed.
 
-გაშვება (container-ში, იხ. Dockerfile.spark / docker-compose):
+Run (in a container, see Dockerfile.spark / docker-compose):
     spark-submit --master spark://spark-master:7077 --py-files detect_arrivals.py \\
         spark_features.py --jdbc jdbc:postgresql://postgres:5432/ttc --out /data/processed/training_spark
 """
@@ -19,11 +19,11 @@ import pandas as pd
 from pyspark.sql import SparkSession
 from pyspark.sql.types import (DoubleType, IntegerType, StructField, StructType, StringType)
 
-# იგივე ლოგიკა/კონსტანტები, რასაც batch ვერსია — --py-files-ით executor-ებზე იგზავნება.
+# The same logic and constants as the batch version — shipped to executors via --py-files.
 from detect_arrivals import iter_approaches
 from build_features import MAX_LABEL_MIN, TBILISI_UTC_OFFSET_H
 
-# applyInPandas-ის გამოსავალი სქემა — build_features.py-ის სვეტები ზუსტად.
+# Output schema for applyInPandas — exactly build_features.py's columns.
 OUT_SCHEMA = StructType([
     StructField("stop_id", StringType()),
     StructField("route", StringType()),
@@ -32,21 +32,21 @@ OUT_SCHEMA = StructType([
     StructField("hour", IntegerType()),
     StructField("dow", IntegerType()),
     StructField("rt_min", IntegerType()),
-    StructField("sched_min", DoubleType()),   # შესაძლოა იყოს null
+    StructField("sched_min", DoubleType()),   # may be null
     StructField("label_min", DoubleType()),
 ])
 
 
 def lane_to_rows(pdf: pd.DataFrame) -> pd.DataFrame:
-    """ერთი lane-ის (stop_id, route, pattern) ჩანაწერები -> სასწავლო სტრიქონები.
+    """One lane's records (stop_id, route, pattern) -> training rows.
 
-    ზუსტად იმეორებს build_features.build_from_lanes-ის შიდა ციკლს, ოღონდ ერთ lane-ზე.
-    iter_approaches აქ აჭრის მიახლოებებად და გვაძლევს ნამდვილ arrival_ts-ს.
+    Repeats build_features.build_from_lanes's inner loop exactly, but for a single lane.
+    iter_approaches cuts it into approaches here and gives us the true arrival_ts.
     """
     stop_id = pdf["stop_id"].iloc[0]
     route = pdf["route"].iloc[0]
     pattern = pdf["pattern"].iloc[0]
-    # readings = (timestamp, rt_min, sched_min); iter_approaches თავად დაალაგებs დროით.
+    # readings = (timestamp, rt_min, sched_min); iter_approaches sorts by time itself.
     readings = list(zip(pd.to_datetime(pdf["ts"]).tolist(),
                         pdf["rt_min"].tolist(),
                         [None if pd.isna(v) else int(v) for v in pdf["sched_min"]]))
@@ -66,7 +66,7 @@ def lane_to_rows(pdf: pd.DataFrame) -> pd.DataFrame:
 
 
 def jdbc_bounds(spark, url, props):
-    """id-ის min/max — partition-ებად დაყოფილი JDBC წაკითხვისთვის."""
+    """min/max of id — for a partitioned JDBC read."""
     q = "(SELECT min(id) lo, max(id) hi FROM arrival_snapshot WHERE realtime) t"
     row = spark.read.jdbc(url, q, properties=props).first()
     return (row["lo"], row["hi"]) if row and row["lo"] is not None else (0, 0)
@@ -78,12 +78,12 @@ def main():
     ap.add_argument("--jdbc", default="jdbc:postgresql://postgres:5432/ttc", help="Postgres JDBC URL")
     ap.add_argument("--user", default="ttc")
     ap.add_argument("--password", default="ttc")
-    ap.add_argument("--partitions", type=int, default=8, help="JDBC read partitions (id-ის მიხედვით)")
+    ap.add_argument("--partitions", type=int, default=8, help="JDBC read partitions (by id)")
     ap.add_argument("--out", help="output dir for training CSV (coalesced) — local/shared FS")
-    ap.add_argument("--out-table", help="output Postgres table (distributed JDBC write — k8s-ში სჯობს)")
+    ap.add_argument("--out-table", help="output Postgres table (distributed JDBC write — better on k8s)")
     args = ap.parse_args()
     if not args.out and not args.out_table:
-        ap.error("მიუთითე --out (CSV) ან --out-table (Postgres) — ერთ-ერთი მაინც")
+        ap.error("pass --out (CSV) or --out-table (Postgres) — at least one")
 
     spark = (SparkSession.builder.appName("ttc-features").master(args.master)
              .getOrCreate())
@@ -92,18 +92,18 @@ def main():
     lo, hi = jdbc_bounds(spark, args.jdbc, props)
     print(f"arrival_snapshot id range: {lo}..{hi}", flush=True)
 
-    # partition-ებად დაყოფილი წაკითხვა — თითო partition id-ის ერთ შუალედს კითხულობს.
+    # Partitioned read — each partition covers one range of ids.
     snaps = spark.read.jdbc(
         args.jdbc, "(SELECT id, ts, stop_id, route, pattern, rt_min, sched_min "
                    "FROM arrival_snapshot WHERE realtime) t",
         column="id", lowerBound=int(lo), upperBound=int(hi) + 1,
         numPartitions=args.partitions, properties=props)
 
-    # lane-ებად დაჯგუფება და განაწილებული feature-ების აგება.
+    # Group into lanes and build the features distributed.
     rows = (snaps.groupBy("stop_id", "route", "pattern")
             .applyInPandas(lane_to_rows, schema=OUT_SCHEMA)).cache()
 
-    # რიგი არ აქვს მნიშვნელობა — train.py დღის მიხედვით ყოფს, არა რიგის. ამიტომ orderBy არ ვუკეთებთ.
+    # Order does not matter — train.py splits by day, not by row order, so no orderBy.
     n = rows.count()
     print(f"training rows: {n:,}", flush=True)
 
@@ -112,7 +112,7 @@ def main():
          .option("header", True).option("nullValue", "").csv(args.out))
         print(f"wrote training CSV -> {args.out}", flush=True)
     if args.out_table:
-        # განაწილებული JDBC ჩაწერა — shared FS არ სჭირდება (k8s-ში მთავარი გზა).
+        # Distributed JDBC write — needs no shared FS (the main route on k8s).
         rows.write.jdbc(args.jdbc, args.out_table, mode="overwrite", properties=props)
         print(f"wrote training rows -> Postgres table {args.out_table}", flush=True)
 

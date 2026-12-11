@@ -1,9 +1,10 @@
-# განაწილებული feature-engineering Job — spark-submit cluster-ზე, შედეგი Postgres-ში (training_row).
-# client mode: driver ამ Job pod-ში; executor-ები spark-worker-ებზე (forge + 2 laptop).
-# driver.host = pod IP (k8s-ში client-mode-ის აუცილებელი კონფიგი, executor-ებმა driver უნდა მონახონ).
+# Distributed feature-engineering Job — spark-submit onto the cluster, result into Postgres
+# (training_row). client mode: the driver lives in this Job pod; executors on the spark-workers
+# (forge + 2 laptops). driver.host = pod IP (required for client mode on k8s, so executors can
+# find the driver).
 #
-# გაშვება:  kubectl -n ttc create -f 50-spark-features-job.yaml   (ან apply)
-# ლოგი:    kubectl -n ttc logs job/spark-features -f
+# Run:  kubectl -n ttc create -f 50-spark-features-job.yaml   (or apply)
+# Logs: kubectl -n ttc logs job/spark-features -f
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -14,7 +15,7 @@ spec:
   template:
     spec:
       restartPolicy: Never
-      nodeSelector: { ttc/role: compute }       # driver forge-ზე
+      nodeSelector: { ttc/role: compute }       # the driver on forge
       containers:
         - name: spark-submit
           image: ttc-spark:latest

@@ -1,37 +1,36 @@
-"""ავტობუსების GPS პოზიციების join — feature engineering-ისთვის.
+"""Vehicle GPS position join — for feature engineering.
 
-collector.py უკვე აგროვებს ავტობუსების ცოცხალ პოზიციებს (poll_positions -> raw/positions/*.jsonl),
-მაგრამ build_features.py აქამდე მხოლოდ ერთ scalar-ს იყენებდა (rt_min) — ავტობუსის ნამდვილ
-მდებარეობას საერთოდ არ ვხედავდით. აქ ვაბამთ positions-ს stop-ს: თითო position ჩანაწერს აქვს
-`nextStopId` — თუ ის ჩვენს target stop_id-ს ემთხვევა, ეს ავტობუსი ზუსტად ამ გაჩერებისკენ მოდის და
-შეგვიძლია დავთვალოთ real-world მანძილი (haversine) გაჩერებამდე.
+collector.py already gathers live vehicle positions (poll_positions -> raw/positions/*.jsonl),
+but build_features.py previously used only one scalar (rt_min) and never saw where the bus
+actually was. This module joins positions to stops: each position record carries a
+`nextStopId`, and when that matches our target stop_id the bus is heading straight for this
+stop, so the real-world distance to it can be computed (haversine).
 
-დაკავებულ გაჩერებებზე (ბევრი მარშრუტი ერთსა და იმავე გაჩერებაზე) nextStopId მარტო საკმარისად არ
-ავიწროებს კანდიდატებს — ერთდროულად 8-13 სხვადასხვა მარშრუტის ავტობუსმა შეიძლება ერთი და იგივე
-გაჩერება დაასახელოს next stop-ად. ამიტომ, თუ route_map გადმოცემულია (route_id -> shortName,
-fetch_route_map.py-დან), კანდიდატებს route-ითაც ვფილტრავთ. მიმართულება (`forward`) არ
-გამოიყენება ფილტრში — patternSuffix-ის direction-digit-სა და `forward`-ს შორის მიმართება
-დადასტურებული არაა, ამიტომ route-level დამთხვევა კმარა კანდიდატების უმეტესობის მოსაშორებლად და
-შემდეგ უახლოეს დროში ვამთხვევთ.
+At busy stops (many routes through one stop) nextStopId alone does not narrow the candidates
+enough — 8 to 13 buses on different routes may name the same stop as their next stop at once.
+So when route_map is supplied (route_id -> shortName, from fetch_route_map.py), candidates are
+filtered by route as well. Direction (`forward`) is not used in the filter: the relationship
+between patternSuffix's direction digit and `forward` is unconfirmed, so a route-level match
+is enough to remove most candidates, after which we match on the nearest time.
 
-გაზომვის შედეგი (2026-09-03, 8 დღე, 7.08M სტრიქონი) — ეს feature ჯერ *არ* მუშაობს ისე, როგორც
-ჩაფიქრებული იყო, და ამიტომ სწავლების ნაგულისხმევ კონტრაქტში არ შედის (train.py-ის
+Measured result (2026-09-03, 8 days, 7.08M rows) — this feature does *not* yet work as
+intended, and is therefore excluded from the default training contract (train.py's
 EXPERIMENTAL_NUMERIC):
 
-  * corr(veh_dist_m, label_min) = 0.016 — ანუ პრაქტიკულად ნული.
-  * veh_dist_m-ის მედიანა ~165მ ყველა rt_min-bucket-ში ერთნაირია: მაშინაც, როცა ავტობუსამდე
-    2 წუთია და მაშინაც, როცა 31.
-  * აქედან გამომდინარე ნაგულისხმევი სიჩქარე dist/label = 0.93 კმ/სთ (მედიანა) — ფიზიკურად აბსურდი.
+  * corr(veh_dist_m, label_min) = 0.016 — essentially zero.
+  * The median veh_dist_m is ~165 m in every rt_min bucket: the same whether the bus is 2
+    minutes away or 31.
+  * Which implies an average speed of dist/label = 0.93 km/h (median) — physically absurd.
 
-მიზეზი სტრუქტურულია: `nextStopId == stop_id` მხოლოდ იმ ავტობუსს ამთხვევს, რომლის *მომდევნო*
-გაჩერებაა ჩვენი გაჩერება — ანუ ყოველთვის ერთი გაჩერების მანძილზე მყოფს (~165მ, გაჩერებებს შორის
-საშუალო მანძილი). ის ავტობუსი, რომელიც 12 წუთში მოვა, სხვა გაჩერებაზეა "მიმართული", ამიტომ ამ
-ინდექსში საერთოდ არ ხვდება. შედეგად veh_dist_m ≈ ამ გაჩერების გაჩერებათაშორისი დაშორება — თითქმის
-მუდმივი per-stop მნიშვნელობა, რომელსაც stop_id კატეგორია ისედაც შეიცავს.
+The cause is structural: `nextStopId == stop_id` only ever matches a bus whose *immediate*
+next stop is ours — so always one stop away (~165 m, the mean spacing between stops). A bus
+that will arrive in 12 minutes is "pointed at" some other stop and never enters this index at
+all. So veh_dist_m ends up being this stop's spacing to its neighbour — a near-constant
+per-stop value that the stop_id category already encodes.
 
-რომ ეს feature მართლა გამოდგეს, საჭიროა კონკრეტული ავტობუსის ტრაექტორიის თვალყურის დევნება
-(vehicleId-ით) მარშრუტის გეომეტრიაზე და მანძილის *მარშრუტის გასწვრივ* დათვლა, არა სწორხაზოვნად —
-ეს ცალკე სამუშაოა, არა ამ მოდულის შესწორება.
+Making this feature work would require following a specific vehicle (by vehicleId) along the
+route geometry and measuring distance *along the route* rather than straight-line — separate
+work, not a fix to this module.
 """
 import bisect
 import json
@@ -44,8 +43,8 @@ from typing import Dict, Iterable, Optional, Tuple
 from jsonl_io import iter_records
 
 EARTH_R_M = 6_371_000.0
-# positions ჩვეულებრივ ~60წ-ში ერთხელ იკრიბება (POSITIONS_POLL_INTERVAL_SECONDS) — ამაზე
-# ძველი დამთხვევა აღარაა სანდო "ახლანდელ" პოზიციად.
+# Positions are usually collected every ~60s (POSITIONS_POLL_INTERVAL_SECONDS), so a match
+# older than this is no longer trustworthy as a "current" position.
 MAX_POS_AGE_S = 90
 
 
@@ -63,7 +62,7 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def load_stop_coords(path: Path) -> Dict[str, Tuple[float, float]]:
-    """tracked_stops.json (ან all_stops.json) -> {stop_id: (lat, lon)}."""
+    """tracked_stops.json (or all_stops.json) -> {stop_id: (lat, lon)}."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     out = {}
     for s in data.get("stops", []):
@@ -72,12 +71,12 @@ def load_stop_coords(path: Path) -> Dict[str, Tuple[float, float]]:
     return out
 
 
-# stop_id -> ([epoch_seconds, ...] დალაგებული, [(epoch_seconds, lat, lon), ...] იგივე რიგით)
+# stop_id -> ([epoch_seconds, ...] sorted, [(epoch_seconds, lat, lon), ...] in the same order)
 PositionsIndex = Dict[str, Tuple[list, list]]
 
 
 def load_route_map(path: Path) -> Dict[str, str]:
-    """fetch_route_map.py-ის გამოსავალი -> {route_id: shortName}."""
+    """Output of fetch_route_map.py -> {route_id: shortName}."""
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
@@ -103,10 +102,11 @@ def vehicle_features(idx: PositionsIndex, stop_coord: Optional[Tuple[float, floa
                       stop_id: str, ts: datetime, route_short: Optional[str] = None,
                       route_map: Optional[Dict[str, str]] = None
                       ) -> Tuple[Optional[float], Optional[float], int]:
-    """(veh_dist_m, veh_pos_age_s, veh_candidates) მოცემულ stop_id-სთვის, დროის მომენტში ts.
+    """(veh_dist_m, veh_pos_age_s, veh_candidates) for a given stop_id at time ts.
 
-    veh_candidates = რამდენი position-ჩანაწერი (route-ფილტრამდე) მოხვდა ±MAX_POS_AGE_S ფანჯარაში —
-    ეს ამბივალენტურობის ინდიკატორია: რაც მეტია, მით ნაკლებად სანდოა route_map-ის გარეშე მატჩი.
+    veh_candidates = how many position records (before route filtering) fell inside the
+    +/-MAX_POS_AGE_S window — an ambiguity indicator: the more there are, the less trustworthy
+    a match is without route_map.
     """
     hit = idx.get(stop_id)
     if not hit or stop_coord is None:
@@ -123,7 +123,7 @@ def vehicle_features(idx: PositionsIndex, stop_coord: Optional[Tuple[float, floa
     pool = candidates
     if route_short and route_map:
         filtered = [e for e in candidates if route_map.get(e[3]) == route_short]
-        if filtered:  # თუ ვერაფერი დაემთხვა (route_map არასრულია), მთელ pool-ს ვტოვებთ fallback-ად
+        if filtered:  # if nothing matched (route_map incomplete), keep the whole pool as a fallback
             pool = filtered
 
     best = min(pool, key=lambda e: abs(e[0] - epoch))

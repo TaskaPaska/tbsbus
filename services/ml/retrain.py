@@ -1,19 +1,19 @@
-"""განრიგით ავტომატური გადამზადება — build_features -> train -> შემოწმება -> გაშვება.
+"""Scheduled automatic retraining — build_features -> train -> check -> promote.
 
-რატომ: 2026-09-03-ის გაზომვამ აჩვენა, რომ ყველაზე დიდი მოგება მოდელის გაუმჯობესება კი არა,
-*სიახლე* იყო — ივნისში დატრენილი მოდელი 2.287 წთ MAE-ს იძლეოდა, იმავე კოდით ახალ მონაცემებზე
-გადამზადებული კი 1.999-ს. ეს დრეიფი დროთა განმავლობაში ისევ დაგროვდება, ამიტომ გადამზადება
-განრიგზეა და არა ხელით.
+Why: the 2026-09-03 measurement showed the biggest gain was not a better model but a
+*fresher* one — the June-trained model scored 2.287 min MAE, while the same code retrained on
+new data scored 1.999. That drift will build up again over time, so retraining is on a
+schedule rather than done by hand.
 
-უსაფრთხოება — ახალი მოდელი საწარმოოში *მხოლოდ მაშინ* ხვდება, თუ იმავე held-out დღეზე:
-  1. ოპერატორის baseline-ს ჯობნის, და
-  2. ამჟამად გაშვებულ მოდელს ჯობნის (ცუდი გადამზადება ჩუმად ვერ ჩაანაცვლებს კარგს).
-წინააღმდეგ შემთხვევაში ძველი მოდელი რჩება და exit code 0-ია (ეს ნორმალური შედეგია, არა ავარია).
+The safeguard — a new model reaches production *only* if, on the same held-out day, it:
+  1. beats the operator baseline, and
+  2. beats the model currently live (so a bad retrain cannot quietly replace a good model).
+Otherwise the old model stays and the exit code is 0 (a normal outcome, not a failure).
 
-გამოყენება:
-    python retrain.py                 # ბოლო 8 სრული დღე, შემოწმება + გაშვება
+Usage:
+    python retrain.py                 # the last 8 full days, check + promote
     python retrain.py --days 14
-    python retrain.py --dry-run       # ითვლის და აჯამებს, მოდელს არ ცვლის
+    python retrain.py --dry-run       # computes and summarises, leaves the model alone
 """
 import argparse
 import fcntl
@@ -42,8 +42,8 @@ HISTORY = Path(os.getenv("RETRAIN_HISTORY", REPO / "data" / "retrain-history.jso
 LOCK = Path(os.getenv("RETRAIN_LOCK", "/tmp/tbsbus-retrain.lock"))
 API_UNIT = os.getenv("API_UNIT", "ttc-api")
 
-# მხოლოდ ეს სვეტები იკითხება CSV-დან — atlas-ს 8GB აქვს და training.csv-ს ტრენდის სვეტებიც
-# მოჰყვება, რომლებსაც საწარმოო კონტრაქტი არ იყენებს (იხ. train.py-ის EXPERIMENTAL_NUMERIC).
+# Only these columns are read from the CSV — atlas has 8GB and training.csv also carries the
+# trend columns, which the production contract does not use (see train.py's EXPERIMENTAL_NUMERIC).
 USECOLS = ["ts"] + SERVING_NUMERIC + CATEGORICAL + ["label_min"]
 DTYPES = {"stop_id": "string", "route": "string", "pattern": "string",
           "hour": "int8", "dow": "int8",
@@ -55,10 +55,10 @@ def log(msg):
 
 
 def recent_days(n):
-    """ბოლო n *სრული* დღის ფაილი — დღევანდელი გამოტოვებულია, ის ჯერ ივსება."""
+    """The last n *full* days of files — today is skipped, as it is still filling."""
     today = date.today()
     out = []
-    for i in range(1, n + 60):           # ხარვეზებზე ვიყურებით, არა მხოლოდ ბოლო n კალენდარულ დღეს
+    for i in range(1, n + 60):           # look past gaps, not just the last n calendar days
         f = ARRIVALS_DIR / f"{today - timedelta(days=i)}.jsonl"
         if f.exists() and f.stat().st_size > 0:
             out.append(f)
@@ -68,13 +68,13 @@ def recent_days(n):
 
 
 def build_features(files, out_csv, workdir):
-    """თითო დღე ცალკე ითვლება და შედეგები ერთ CSV-ში ეწებება.
+    """Each day is built separately and the results are concatenated into one CSV.
 
-    ერთ გაშვებაში ყველა დღის გადაცემა უფრო მარტივი იქნებოდა, მაგრამ build_features.py
-    *ყველა* lane-ის ყველა reading-ს მეხსიერებაში იკავებს: 8 დღეზე ეს ~5.6GB პიკია, atlas-ს კი
-    სულ 8GB აქვს და collector-იც იმავე მანქანაზე ზის. დღეობით დაყოფისას პიკი ~0.7GB-მდე ეცემა.
-    ერთადერთი დანაკარგი შუაღამეზე გადამდები მიახლოებებია — iter_approaches ისედაც წყვეტს
-    სერიას 180წმ-ზე დიდ პაუზაზე, ღამით კი რეისები თითქმის არაა (გაზომვით სხვაობა <0.1%).
+    Passing every day in one run would be simpler, but build_features.py holds all readings of
+    *all* lanes in memory: over 8 days that peaks around 5.6GB, and atlas has 8GB in total with
+    the collector on the same machine. Splitting by day drops the peak to ~0.7GB.
+    The only loss is approaches that straddle midnight — iter_approaches already cuts a series
+    on a gap over 180s, and there is almost no night service (measured difference <0.1%).
     """
     log(f"building features from {len(files)} day(s): {files[0].stem}..{files[-1].stem}")
     parts = []
@@ -105,19 +105,19 @@ def buckets(y, pred, rt):
 
 
 def score_current(test, features, y_test):
-    """ამჟამად გაშვებული მოდელის MAE იმავე test-დღეზე. None — თუ არ არსებობს/არ ჯდება."""
+    """MAE of the currently live model on the same test day. None if it is missing or will not load."""
     if not MODEL_PATH.exists():
         return None
     try:
         cur = joblib.load(MODEL_PATH)
         return float(mean_absolute_error(y_test, cur.predict(test[features])))
-    except Exception as e:                                  # noqa: BLE001 — ნებისმიერი შეუთავსებლობა
+    except Exception as e:                                  # noqa: BLE001 — any incompatibility
         log(f"current model could not be scored ({type(e).__name__}: {e}); treating as no baseline")
         return None
 
 
 def reload_api():
-    """gunicorn worker-ების გადატვირთვა SIGHUP-ით — root არ სჭირდება (unit atlas-ით გადის)."""
+    """Reload the gunicorn workers via SIGHUP — needs no root (the unit runs as atlas)."""
     try:
         pid = int(subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", API_UNIT],
                                  capture_output=True, text=True).stdout.strip())
@@ -179,7 +179,7 @@ def main():
     rt_test = test["rt_min"].values
     operator = float(mean_absolute_error(y_test, rt_test))
 
-    # კატეგორიები სწავლების მიხედვით ფიქსირდება; test-ს იმავეზე ვამაგრებთ.
+    # Categories are fixed by the training set; the test set is pinned to the same ones.
     Xtr, Xte = train[features].copy(), test[features].copy()
     for c in CATEGORICAL:
         Xtr[c] = Xtr[c].astype("category")
@@ -213,7 +213,7 @@ def main():
             backup.write_bytes(MODEL_PATH.read_bytes())
         tmp_model = MODEL_PATH.with_suffix(".joblib.new")
         joblib.dump(model, tmp_model)
-        os.replace(tmp_model, MODEL_PATH)     # ატომური — API-მ ნახევრად ჩაწერილი ფაილი ვერ დაინახავს
+        os.replace(tmp_model, MODEL_PATH)     # atomic — the API can never see a half-written file
         log(f"promoted -> {MODEL_PATH} (previous kept at {backup.name})")
         reload_api()
     else:

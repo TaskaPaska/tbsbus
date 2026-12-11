@@ -1,10 +1,10 @@
-"""PostgreSQL/PostGIS დამხმარე ფენა — ფაზა 2 ETL.
+"""PostgreSQL/PostGIS helper layer — phase 2 ETL.
 
-ერთ ადგილას: კავშირი, სქემის ინიციალიზაცია, JSONL→Postgres ჩატვირთვა და წაკითხვა.
-detect_arrivals.py და build_features.py იყენებენ `iter_db_arrivals`-ს, რომ იგივე
-ნორმალიზებული ჩანაწერები მიიღონ, რასაც JSONL-დან (კოდი ერთი რჩება ორივე წყაროსთვის).
+One place for: the connection, schema init, JSONL->Postgres loading and reading back.
+detect_arrivals.py and build_features.py use `iter_db_arrivals` so they receive the same
+normalised records they would from JSONL (one code path for both sources).
 
-კავშირი env-დან: DATABASE_URL ან ცალკეული POSTGRES_* (default-ები compose-ს ემთხვევა).
+Connection from env: DATABASE_URL, or the individual POSTGRES_* vars (defaults match compose).
 """
 import os
 from datetime import datetime
@@ -17,11 +17,11 @@ from psycopg2.extras import execute_values
 from jsonl_io import iter_records
 
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema.sql"
-BATCH = 5000  # execute_values-ის batch — RAM/სიჩქარის ბალანსი 8GB კვანძზე.
+BATCH = 5000  # execute_values batch — a RAM/speed balance on an 8GB node.
 
 
 def dsn() -> str:
-    """კავშირის სტრიქონი — DATABASE_URL თუ არის, თორემ POSTGRES_* ცვლადებიდან."""
+    """Connection string — DATABASE_URL if set, else built from the POSTGRES_* vars."""
     url = os.getenv("DATABASE_URL")
     if url:
         return url
@@ -38,16 +38,16 @@ def connect():
 
 
 def init_schema(conn) -> None:
-    """schema.sql-ის გაშვება (იდემპოTენტურია — IF NOT EXISTS)."""
+    """Run schema.sql (idempotent — IF NOT EXISTS)."""
     with conn.cursor() as cur:
         cur.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
     conn.commit()
 
 
-# ---------- ჩატვირთვა (JSONL -> Postgres) ----------
+# ---------- loading (JSONL -> Postgres) ----------
 
 def upsert_stops(conn, stops: List[Dict[str, Any]]) -> int:
-    """tracked_stops.json-ის გაჩერებები -> stop ცხრილი (geom-ით). იდემპოტენტური (ON CONFLICT)."""
+    """Stops from tracked_stops.json -> the stop table (with geom). Idempotent (ON CONFLICT)."""
     rows = [(s["id"], s.get("name"), s.get("lat"), s.get("lon"), s.get("routes", []),
              s.get("lon"), s.get("lat")) for s in stops]
     with conn.cursor() as cur:
@@ -63,12 +63,12 @@ def upsert_stops(conn, stops: List[Dict[str, Any]]) -> int:
 
 
 def _src_date(path: Path) -> str:
-    return path.stem  # ფაილი YYYY-MM-DD.jsonl
+    return path.stem  # the file is YYYY-MM-DD.jsonl
 
 
-# ერთი collector-ის ჩანაწერი (JSONL ხაზი ან Kafka message) -> ცხრილის სტრიქონების სია.
-# src_date იღება ts-დან (ts[:10]) — collector ფაილებსაც UTC-დღით ჭრის, ამიტომ იდენტურია.
-# ამ ფუნქციებს იყენებს batch loader-იც (ქვემოთ) და Kafka consumer-იც (services/ingest).
+# One collector record (a JSONL line or a Kafka message) -> a list of table rows.
+# src_date comes from ts (ts[:10]); the collector also splits files by UTC day, so they match.
+# These functions are used by both the batch loader (below) and the Kafka consumer (services/ingest).
 
 def arrival_rows_from_record(rec: Dict[str, Any]) -> List[Tuple]:
     ts, stop_id = rec["ts"], rec["stop_id"]
@@ -93,7 +93,7 @@ def position_rows_from_record(rec: Dict[str, Any]) -> List[Tuple]:
 
 
 def load_arrivals_jsonl(conn, path: Path) -> int:
-    """ერთი arrival-times JSONL ფაილი -> arrival_snapshot. იდემპოტენტური იმ დღისთვის."""
+    """One arrival-times JSONL file -> arrival_snapshot. Idempotent for that day."""
     src = _src_date(path)
     rows: List[Tuple] = []
     inserted = 0
@@ -119,7 +119,7 @@ def _flush_arrivals(cur, rows) -> int:
 
 
 def load_positions_jsonl(conn, path: Path) -> int:
-    """ერთი positions JSONL ფაილი -> vehicle_position (geom-ით). იდემპოტენტური იმ დღისთვის."""
+    """One positions JSONL file -> vehicle_position (with geom). Idempotent for that day."""
     src = _src_date(path)
     rows: List[Tuple] = []
     inserted = 0
@@ -136,7 +136,7 @@ def load_positions_jsonl(conn, path: Path) -> int:
 
 
 def insert_arrival_rows(conn, rows: List[Tuple]) -> int:
-    """append-only ჩაწერა (streaming consumer-ისთვის — per-day delete გარეშე)."""
+    """Append-only insert (for the streaming consumer — no per-day delete)."""
     if not rows:
         return 0
     with conn.cursor() as cur:
@@ -163,17 +163,17 @@ def _flush_positions(cur, rows) -> int:
     return len(rows)
 
 
-# ---------- წაკითხვა (Postgres -> ნორმალიზებული ჩანაწერები) ----------
+# ---------- reading (Postgres -> normalised records) ----------
 
 def iter_db_arrivals(conn, only_realtime: bool = True) -> Iterator[Dict[str, Any]]:
-    """arrival_snapshot-ს კითხულობს ნორმალიზებულ ჩანაწერებად — იგივე ფორმა, რასაც JSONL-ის
-    მკითხველი detect_arrivals.py-ში. server-side cursor — RAM-ს არ ჭამს მილიონ სტრიქონზე.
+    """Read arrival_snapshot as normalised records — the same shape the JSONL reader in
+    detect_arrivals.py produces. A server-side cursor, so a million rows do not eat RAM.
     """
     sql = ("SELECT ts, stop_id, route, pattern, headsign, rt_min, sched_min "
            "FROM arrival_snapshot")
     if only_realtime:
         sql += " WHERE realtime = true"
-    with conn.cursor(name="snap_stream") as cur:  # named = server-side, ნაკადად
+    with conn.cursor(name="snap_stream") as cur:  # named = server-side, streamed
         cur.itersize = 50_000
         cur.execute(sql)
         for ts, stop_id, route, pattern, headsign, rt_min, sched_min in cur:
@@ -184,7 +184,7 @@ def iter_db_arrivals(conn, only_realtime: bool = True) -> Iterator[Dict[str, Any
             }
 
 
-# ---------- ჩაწერა (detect_arrivals-ის შედეგი) ----------
+# ---------- writing (the output of detect_arrivals) ----------
 
 def write_arrival_events(conn, events: Iterable[Dict[str, Any]], replace: bool = True) -> int:
     rows = [(e["stop_id"], e["route"], e["pattern"], e.get("headsign"),

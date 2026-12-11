@@ -1,9 +1,8 @@
-"""ირჩევს რომელ გაჩერებებს უნდა დავაკვირდეთ.
+"""Pick which stops to watch.
 
-ეშვება ერთჯერადად, თავიდან, სანამ მონაცემების შეგროვება დაიწყება. ამოირჩევა რომელი დაახლ. 30 გაჩერების შესახებ
-უნდა შევაგროვოთ მონაცემები.
-გაჩერება ამოირჩევა იმის მიხედვით, თუ რამდენად დაკავებული ("Busiest") არის იგი. რაც უფრო მეტი მარშრუტი/ავტობუსი გადის
-გაჩერებაზე, მით უფრო მაღალია მისი პრიორიტეტი. ამოირჩევა მხოლოდ ავტობუსის გაჩერებები.
+Run once, up front, before collection starts: it chooses the ~30 stops to gather data for.
+A stop is picked by how busy it is — the more routes passing through it, the higher its
+priority. Bus stops only.
 """
 import json
 import time
@@ -14,13 +13,13 @@ from ttc_client import TTCClient
 
 
 def bare_id(raw: Any) -> str:
-    """გაჩერების id მოდის მოც. ფორმატში '1:123'. ეს ფუნქცია ამატებს სწორედ ამ '1:' პრეფიქსს."""
+    """Stop ids arrive as '1:123'; strip the '1:' prefix."""
     s = str(raw)
     return s.split(":", 1)[1] if ":" in s else s
 
 
 def build_stop_route_density(client: TTCClient):
-    """აბრუნებს (stop_id -> route_ids-ები, რომლებიც მოც. გაჩერებაზე გადის, route_id -> მოკლე დასახელება)."""
+    """Return (stop_id -> route_ids serving it, route_id -> short name)."""
     routes = client.routes(modes="BUS")
     print(f"Found {len(routes)} bus routes; listing stops per route...")
 
@@ -33,7 +32,7 @@ def build_stop_route_density(client: TTCClient):
         for forward in (True, False):
             try:
                 stops = client.route_stops(route_id, forward=forward)
-            except Exception as e:  # ერთმა არამართებულმა მარშრუტმა არ უნდა ჩაშალოს მთელი პროცესი, უბრალოდ გამოვტოვოთ
+            except Exception as e:  # one bad route must not kill the scan; skip it
                 print(f"  ! route {short} forward={forward}: {e}")
                 continue
             for stop in stops or []:
@@ -48,14 +47,14 @@ def build_stop_route_density(client: TTCClient):
 def main() -> None:
     client = TTCClient.from_env()
 
-    # მთლიანი გაჩერებების ჩამონათვალი, ჩვენთვის რელევანტურია მხოლოდ ავტობუსის გაჩერებები.
+    # The full stop catalogue; only bus stops are relevant to us.
     all_stops = client.stops()
     by_id = {bare_id(s.get("id")): s for s in all_stops if s.get("vehicleMode") == "BUS"}
     print(f"{len(by_id)} BUS stops in catalogue.")
 
     stop_route_ids, route_short = build_stop_route_density(client)
 
-    # ჩვენთვის ნაცნობი ავტობუსის გაჩერებების დალაგება მათი "დაკავებულობის" მიხედვით.
+    # Rank the bus stops we know about by how busy they are.
     ranked = sorted(
         ((sid, rids) for sid, rids in stop_route_ids.items() if sid in by_id),
         key=lambda kv: len(kv[1]),

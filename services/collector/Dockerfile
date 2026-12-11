@@ -1,5 +1,5 @@
-# მსუბუქი collector image — TTC API-ს ეკითხება და JSONL-ს /data volume-ში წერს.
-# RAM-ლიმიტირებული კვანძებისთვის slim base.
+# Lightweight collector image — polls the TTC API and writes JSONL into the /data volume.
+# A slim base, for RAM-limited nodes.
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -7,10 +7,10 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# self-contained საქაღალდეა (config, ttc_client, tracked_stops.json ერთადაა).
+# A self-contained directory (config, ttc_client, tracked_stops.json all together).
 COPY . /app/
 
-# JSONL ცალკე volume-ში, რომ container-ის რესტარტს მონაცემები გადაურჩეს.
+# JSONL on its own volume, so the data survives a container restart.
 ENV DATA_DIR=/data
 VOLUME ["/data"]
 

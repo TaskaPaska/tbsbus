@@ -1,10 +1,10 @@
-"""Flask REST სერვისი — ცოცხალი მოსვლის პროგნოზებს აწვდის frontend-ს.
+"""Flask REST service — serves live arrival predictions to the frontend.
 
-თხელი ფენაა: არ შეიცავს ML/feature ლოგიკას (ის predict.py-შია) და იყენებს collector-ის უკვე
-არსებულ TTCClient-ს ცოცხალი მონაცემებისთვის (კოდის დუბლირების გარეშე). dev-ში collector-ის
-საქაღალდე sys.path-ში ემატება; Docker-ში ორივე სერვისი ერთად დაიკოპირება (მოგვიანებით).
+A thin layer: it holds no ML or feature logic (that is in predict.py) and reuses the
+collector's existing TTCClient for live data rather than duplicating it. In dev the
+collector directory is added to sys.path; in Docker both services are copied together.
 
-გაშვება:
+Run:
     cd services/api && API_KEY=... python app.py
 """
 import json
@@ -17,22 +17,22 @@ import requests
 
 from predict import PredictionService
 
-# collector-ის TTCClient-ის ხელახლა გამოყენება (dev-ში path-ით; Docker-ში ერთად დაიკოპირება).
+# Reuse the collector's TTCClient (via path in dev; copied together in Docker).
 _COLLECTOR = Path(__file__).resolve().parents[1] / "collector"
 sys.path.insert(0, str(_COLLECTOR))
 from ttc_client import TTCClient  # noqa: E402
 
 MODEL_PATH = Path(os.getenv("MODEL_PATH", Path(__file__).resolve().parents[1] / "ml" / "model.joblib"))
-# ქალაქის ყველა გაჩერება (list_all_stops.py) — frontend-ის ძებნა/რუკა/"ჩემთან ახლოს"-ისთვის.
-# predict.py-ს stop_id კატეგორიად აღიქვამს და unseen მნიშვნელობებს "missing"-ზე მიაქცევს, ასე რომ
-# /predict მუშაობს ნებისმიერი ნამდვილი TTC stop_id-სთვის, არა მხოლოდ tracked ქვესიმრავლისთვის.
+# Every stop in the city (list_all_stops.py) — for the frontend's search, map and "near me".
+# predict.py treats stop_id as a category and maps unseen values to "missing", so /predict
+# works for any real TTC stop_id, not only the tracked subset.
 ALL_STOPS_FILE = Path(os.getenv("ALL_STOPS_FILE", _COLLECTOR / "all_stops.json"))
-# fallback, სანამ list_all_stops.py არ გაშვებულა — tracked ქვესიმრავლე მაინც სჯობს ცარიელს.
+# Fallback until list_all_stops.py has run — the tracked subset still beats an empty list.
 TRACKED_STOPS_FILE = Path(os.getenv("TRACKED_STOPS_FILE", _COLLECTOR / "tracked_stops.json"))
 
 
 def _load_stops():
-    """გაჩერებების სია frontend-ისთვის (id, name, lat, lon, routes) — მთელი ქალაქი, თუ არსებობს."""
+    """Stop list for the frontend (id, name, lat, lon, routes) — the whole city when available."""
     stops_file = ALL_STOPS_FILE if ALL_STOPS_FILE.exists() else TRACKED_STOPS_FILE
     with open(stops_file, encoding="utf-8") as f:
         raw = json.load(f).get("stops", [])
@@ -43,7 +43,7 @@ def _load_stops():
 app = Flask(__name__)
 service = PredictionService(MODEL_PATH)
 client = TTCClient.from_env()
-STOPS = _load_stops()  # ერთხელ იტვირთება startup-ზე; მცირე და სტატიკურია.
+STOPS = _load_stops()  # loaded once at startup; small and static.
 
 
 @app.get("/health")
@@ -53,13 +53,13 @@ def health():
 
 @app.get("/stops")
 def stops():
-    """დაფარული გაჩერებების სია — frontend-ის ძებნისა და რუკისთვის."""
+    """The list of covered stops — for the frontend's search and map."""
     return jsonify(stops=STOPS)
 
 
 @app.get("/predict/<stop_id>")
 def predict(stop_id: str):
-    """ცოცხალი პროგნოზი ერთი გაჩერებისთვის — მოდელი vs ოპერატორის baseline, თითო ავტობუსზე."""
+    """Live prediction for one stop — our model against the operator baseline, per bus."""
     try:
         payload = client.arrival_times(stop_id)
     except requests.HTTPError as e:
