@@ -14,6 +14,8 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 import psycopg2
 from psycopg2.extras import execute_values
 
+from jsonl_io import iter_records
+
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema.sql"
 BATCH = 5000  # execute_values-ის batch — RAM/სიჩქარის ბალანსი 8GB კვანძზე.
 
@@ -92,17 +94,15 @@ def position_rows_from_record(rec: Dict[str, Any]) -> List[Tuple]:
 
 def load_arrivals_jsonl(conn, path: Path) -> int:
     """ერთი arrival-times JSONL ფაილი -> arrival_snapshot. იდემპოტენტური იმ დღისთვის."""
-    import json
     src = _src_date(path)
     rows: List[Tuple] = []
     inserted = 0
     with conn.cursor() as cur:
         cur.execute("DELETE FROM arrival_snapshot WHERE src_date = %s", (src,))
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                rows.extend(arrival_rows_from_record(json.loads(line)))
-                if len(rows) >= BATCH:
-                    inserted += _flush_arrivals(cur, rows); rows.clear()
+        for rec in iter_records([path], label="arrival-times"):
+            rows.extend(arrival_rows_from_record(rec))
+            if len(rows) >= BATCH:
+                inserted += _flush_arrivals(cur, rows); rows.clear()
         if rows:
             inserted += _flush_arrivals(cur, rows)
     conn.commit()
@@ -120,17 +120,15 @@ def _flush_arrivals(cur, rows) -> int:
 
 def load_positions_jsonl(conn, path: Path) -> int:
     """ერთი positions JSONL ფაილი -> vehicle_position (geom-ით). იდემპოტენტური იმ დღისთვის."""
-    import json
     src = _src_date(path)
     rows: List[Tuple] = []
     inserted = 0
     with conn.cursor() as cur:
         cur.execute("DELETE FROM vehicle_position WHERE src_date = %s", (src,))
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                rows.extend(position_rows_from_record(json.loads(line)))
-                if len(rows) >= BATCH:
-                    inserted += _flush_positions(cur, rows); rows.clear()
+        for rec in iter_records([path], label="positions"):
+            rows.extend(position_rows_from_record(rec))
+            if len(rows) >= BATCH:
+                inserted += _flush_positions(cur, rows); rows.clear()
         if rows:
             inserted += _flush_positions(cur, rows)
     conn.commit()
