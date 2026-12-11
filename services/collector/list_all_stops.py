@@ -39,7 +39,7 @@ def _english_names() -> Dict[str, str]:
     try:
         return {bare_id(s.get("id")): s.get("name")
                 for s in _bus_stops(TTCClient.from_env(locale="en"))}
-    except Exception as e:  # noqa: BLE001: a missing translation must not lose the stop list
+    except Exception as e:  # noqa: BLE001 (a missing translation must not lose the stop list)
         print(f"  ! English names unavailable ({e}); writing Georgian names only")
         return {}
 

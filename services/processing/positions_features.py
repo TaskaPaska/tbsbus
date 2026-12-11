@@ -1,4 +1,4 @@
-"""Vehicle GPS position join — for feature engineering.
+"""Vehicle GPS position join: for feature engineering.
 
 collector.py already gathers live vehicle positions (poll_positions -> raw/positions/*.jsonl),
 but build_features.py previously used only one scalar (rt_min) and never saw where the bus
@@ -7,29 +7,29 @@ actually was. This module joins positions to stops: each position record carries
 stop, so the real-world distance to it can be computed (haversine).
 
 At busy stops (many routes through one stop) nextStopId alone does not narrow the candidates
-enough — 8 to 13 buses on different routes may name the same stop as their next stop at once.
+enough: 8 to 13 buses on different routes may name the same stop as their next stop at once.
 So when route_map is supplied (route_id -> shortName, from fetch_route_map.py), candidates are
 filtered by route as well. Direction (`forward`) is not used in the filter: the relationship
 between patternSuffix's direction digit and `forward` is unconfirmed, so a route-level match
 is enough to remove most candidates, after which we match on the nearest time.
 
-Measured result (2026-09-03, 8 days, 7.08M rows) — this feature does *not* yet work as
+Measured result (2026-09-03, 8 days, 7.08M rows): this feature does *not* yet work as
 intended, and is therefore excluded from the default training contract (train.py's
 EXPERIMENTAL_NUMERIC):
 
-  * corr(veh_dist_m, label_min) = 0.016 — essentially zero.
+  * corr(veh_dist_m, label_min) = 0.016: essentially zero.
   * The median veh_dist_m is ~165 m in every rt_min bucket: the same whether the bus is 2
     minutes away or 31.
-  * Which implies an average speed of dist/label = 0.93 km/h (median) — physically absurd.
+  * Which implies an average speed of dist/label = 0.93 km/h (median), physically absurd.
 
 The cause is structural: `nextStopId == stop_id` only ever matches a bus whose *immediate*
-next stop is ours — so always one stop away (~165 m, the mean spacing between stops). A bus
+next stop is ours, so always one stop away (~165 m, the mean spacing between stops). A bus
 that will arrive in 12 minutes is "pointed at" some other stop and never enters this index at
-all. So veh_dist_m ends up being this stop's spacing to its neighbour — a near-constant
+all. So veh_dist_m ends up being this stop's spacing to its neighbour, a near-constant
 per-stop value that the stop_id category already encodes.
 
 Making this feature work would require following a specific vehicle (by vehicleId) along the
-route geometry and measuring distance *along the route* rather than straight-line — separate
+route geometry and measuring distance *along the route* rather than straight-line, separate
 work, not a fix to this module.
 """
 import bisect
@@ -105,7 +105,7 @@ def vehicle_features(idx: PositionsIndex, stop_coord: Optional[Tuple[float, floa
     """(veh_dist_m, veh_pos_age_s, veh_candidates) for a given stop_id at time ts.
 
     veh_candidates = how many position records (before route filtering) fell inside the
-    +/-MAX_POS_AGE_S window — an ambiguity indicator: the more there are, the less trustworthy
+    +/-MAX_POS_AGE_S window, an ambiguity indicator: the more there are, the less trustworthy
     a match is without route_map.
     """
     hit = idx.get(stop_id)

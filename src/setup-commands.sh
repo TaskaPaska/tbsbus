@@ -12,7 +12,7 @@ mkdir -p .claude/commands
 
 cat > .claude/commands/hint.md <<'EOF'
 ---
-description: Get one conceptual nudge when stuck — not the solution
+description: Get one conceptual nudge when stuck, not the solution
 argument-hint: [what you're stuck on]
 allowed-tools: Read, Grep, Glob
 ---
@@ -23,12 +23,12 @@ Give me exactly:
 1. One short observation about where the problem likely is.
 2. One guiding question that points me toward the answer myself.
 If a concept would help, name it and tell me where to read about it.
-Then stop — do not continue until I ask.
+Then stop: do not continue until I ask.
 EOF
 
 cat > .claude/commands/critique.md <<'EOF'
 ---
-description: Review code I wrote — find issues and explain why, without rewriting it
+description: Review code I wrote: find issues and explain why, without rewriting it
 argument-hint: [file or path]
 allowed-tools: Read, Grep, Glob
 ---
@@ -40,7 +40,7 @@ Give prioritized feedback covering:
 - Design and readability
 - Idiomatic Python and performance notes
 For each point, explain the *reasoning* so I learn the underlying principle. Where
-helpful, point to the smallest possible illustrative snippet (a line or two) — never
+helpful, point to the smallest possible illustrative snippet (a line or two), never
 a full rewrite. End with the single most important thing to fix first.
 EOF
 
@@ -74,7 +74,7 @@ EOF
 
 cat > .claude/commands/refactor.md <<'EOF'
 ---
-description: Suggest refactorings with rationale — I apply them myself
+description: Suggest refactorings with rationale: I apply them myself
 argument-hint: [file or path]
 allowed-tools: Read, Grep, Glob
 ---
@@ -87,7 +87,7 @@ EOF
 
 cat > .claude/commands/rubber-duck.md <<'EOF'
 ---
-description: Socratic debugging — help me find the bug myself
+description: Socratic debugging: help me find the bug myself
 argument-hint: [the bug or behavior]
 allowed-tools: Read, Grep, Glob
 ---
@@ -109,7 +109,7 @@ Act as a strict but fair thesis examiner. Open and read: $ARGUMENTS
 Quiz me the way a defense committee would, one pointed question at a time: what this
 code does, why I designed it this way, what the alternatives were, what happens under
 edge cases or failure, and how it connects to the project's goals. Wait for my answer
-each time, then judge it honestly — tell me whether it's defensible, where it's vague,
+each time, then judge it honestly: tell me whether it's defensible, where it's vague,
 and what I clearly don't understand yet. Do NOT explain the code for me first; make me
 explain it. At the end, list the weak spots I should go study.
 EOF

@@ -2,11 +2,11 @@
 
 Why: when a road closes (roadworks, an accident) and a bus is rerouted, the timetable bolted
 to the stop stays as it was and no app anywhere says the route changed. Catching that needs
-*history* — today's official shape cannot tell us whether it changed; two days compared can.
+*history*: today's official shape cannot tell us whether it changed; two days compared can.
 
 This script only *collects* that history. Change detection lives in its own module later.
 The cost is negligible: 277 BUS routes x 2 directions x 2 endpoints is ~1100 requests once a
-day, around 1-2 MB/day — against the ~345 MB/day the collector already writes.
+day, around 1-2 MB/day: against the ~345 MB/day the collector already writes.
 
 The script is also the *experiment* itself: we do not yet know whether TTC updates
 polyline/stops at all when a route changes. If it does, diffing snapshots is a cheap and
@@ -37,7 +37,7 @@ def utc_now_iso() -> str:
 
 
 def _sha(value: Any) -> Optional[str]:
-    """Short fingerprint of a shape — diffing compares these, not whole payloads."""
+    """Short fingerprint of a shape: diffing compares these, not whole payloads."""
     if value is None:
         return None
     blob = json.dumps(value, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -48,7 +48,7 @@ def _try(fn, *args, **kwargs) -> Tuple[Any, Optional[str]]:
     """(result, error). A 500 is normal here: many routes have no reverse direction."""
     try:
         return fn(*args, **kwargs), None
-    except Exception as e:  # noqa: BLE001 — any failure belongs in the record, not in a traceback
+    except Exception as e:  # noqa: BLE001 (any failure belongs in the record, not in a traceback)
         return None, str(e)[:200]
 
 
@@ -140,7 +140,7 @@ def diff_latest() -> int:
     if len(files) < 2:
         have = ", ".join(f.stem for f in files) or "none"
         print(f"Need two snapshots to compare; have: {have}.")
-        print("The experiment answers itself once a second day exists — wait for the timer.")
+        print("The experiment answers itself once a second day exists, wait for the timer.")
         return 0
 
     prev_path, curr_path = files[-2], files[-1]
@@ -169,10 +169,10 @@ def diff_latest() -> int:
             changed += 1
 
     if not changed:
-        print("  no changes. (Either TTC published nothing, or TTC never updates these — "
+        print("  no changes. (Either TTC published nothing, or TTC never updates these, "
               "only a reroute you can confirm on the ground settles which.)")
     else:
-        print(f"  {changed} change(s) — TTC *does* publish route updates, so diffing is a real signal.")
+        print(f"  {changed} change(s): TTC *does* publish route updates, so diffing is a real signal.")
     return changed
 
 

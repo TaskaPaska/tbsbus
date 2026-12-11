@@ -12,7 +12,7 @@ import { Stop } from './models';
 
 type Tab = 'nearby' | 'fav';
 
-// How many cards to render in the list at once. The city has 2,710 stops — showing them all
+// How many cards to render in the list at once. The city has 2,710 stops, showing them all
 // slows the UI for no reason, especially on a phone.
 const MAX_CARDS = 30;
 // How many stops we request predictions for automatically. Each request is a live TTC call,
@@ -84,7 +84,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   onQuery(): void { this.refresh(); }
 
-  /** Recompute the list — filter, sort, and prefetch predictions for the first few cards. */
+  /** Recompute the list: filter, sort, and prefetch predictions for the first few cards. */
   refresh(): void {
     const q = this.query.trim().toLowerCase();
     let list = this.stops;
@@ -176,7 +176,7 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       (err) => {
         this.locating = false;
-        // The specific reason — previously every failure showed one generic message and
+        // The specific reason: previously every failure showed one generic message and
         // "permission denied" could not be told apart from "could not determine".
         this.geoError =
           err.code === err.PERMISSION_DENIED ? t.geoDenied :

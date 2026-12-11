@@ -1,9 +1,9 @@
-# dev orchestration — the whole stack in one command.
+# dev orchestration: the whole stack in one command.
 #   docker compose up --build              # full pipeline: kafka + collector + ingest + api + postgres
 #
 # Flow (phase 2): collector -> JSONL (durable raw log) + Kafka topic -> ingest consumer -> Postgres
 #                  → detect_arrivals/build_features (batch, on-demand) → ML.
-# Kafka — single broker, KRaft mode (no ZooKeeper). Heap is capped for an 8GB node.
+# Kafka: single broker, KRaft mode (no ZooKeeper). Heap is capped for an 8GB node.
 
 services:
   # Kafka single broker, KRaft (broker+controller in one process, no ZooKeeper).
@@ -25,7 +25,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"   # 8GB node — keep the heap small.
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"   # 8GB node: keep the heap small.
     ports:
       - "29092:29092"          # host access (dev): localhost:29092
     volumes:
@@ -72,7 +72,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Thin Flask REST — serves live predictions. The model is baked into the image.
+  # Thin Flask REST: serves live predictions. The model is baked into the image.
   api:
     build:
       context: .
@@ -107,7 +107,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # --- Spark standalone cluster (phase 3) — batch/on-demand, hence the `spark` profile ---
+  # --- Spark standalone cluster (phase 3): batch/on-demand, hence the `spark` profile ---
   #   docker compose --profile spark up -d spark-master spark-worker
   #   docker compose --profile spark run --rm spark-submit
   # For the demo a forge/laptop worker joins with the same image: SPARK_MASTER=spark://<atlas>:7077.
@@ -157,7 +157,7 @@ services:
     environment:
       SPARK_MASTER: spark://spark-master:7077
     volumes:
-      - ./data/processed:/out   # output CSV — for comparing from the host
+      - ./data/processed:/out   # output CSV, for comparing from the host
     depends_on: [spark-master, spark-worker, postgres]
 
 volumes:

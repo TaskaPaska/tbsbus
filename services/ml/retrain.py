@@ -1,11 +1,11 @@
-"""Scheduled automatic retraining — build_features -> train -> check -> promote.
+"""Scheduled automatic retraining: build_features -> train -> check -> promote.
 
 Why: the 2026-09-03 measurement showed the biggest gain was not a better model but a
-*fresher* one — the June-trained model scored 2.287 min MAE, while the same code retrained on
+*fresher* one: the June-trained model scored 2.287 min MAE, while the same code retrained on
 new data scored 1.999. That drift will build up again over time, so retraining is on a
 schedule rather than done by hand.
 
-The safeguard — a new model reaches production *only* if, on the same held-out day, it:
+The safeguard: a new model reaches production *only* if, on the same held-out day, it:
   1. beats the operator baseline, and
   2. beats the model currently live (so a bad retrain cannot quietly replace a good model).
 Otherwise the old model stays and the exit code is 0 (a normal outcome, not a failure).
@@ -42,7 +42,7 @@ HISTORY = Path(os.getenv("RETRAIN_HISTORY", REPO / "data" / "retrain-history.jso
 LOCK = Path(os.getenv("RETRAIN_LOCK", "/tmp/tbsbus-retrain.lock"))
 API_UNIT = os.getenv("API_UNIT", "ttc-api")
 
-# Only these columns are read from the CSV — atlas has 8GB and training.csv also carries the
+# Only these columns are read from the CSV: atlas has 8GB and training.csv also carries the
 # trend columns, which the production contract does not use (see train.py's EXPERIMENTAL_NUMERIC).
 USECOLS = ["ts"] + SERVING_NUMERIC + CATEGORICAL + ["label_min"]
 DTYPES = {"stop_id": "string", "route": "string", "pattern": "string",
@@ -55,7 +55,7 @@ def log(msg):
 
 
 def recent_days(n):
-    """The last n *full* days of files — today is skipped, as it is still filling."""
+    """The last n *full* days of files: today is skipped, as it is still filling."""
     today = date.today()
     out = []
     for i in range(1, n + 60):           # look past gaps, not just the last n calendar days
@@ -73,7 +73,7 @@ def build_features(files, out_csv, workdir):
     Passing every day in one run would be simpler, but build_features.py holds all readings of
     *all* lanes in memory: over 8 days that peaks around 5.6GB, and atlas has 8GB in total with
     the collector on the same machine. Splitting by day drops the peak to ~0.7GB.
-    The only loss is approaches that straddle midnight — iter_approaches already cuts a series
+    The only loss is approaches that straddle midnight: iter_approaches already cuts a series
     on a gap over 180s, and there is almost no night service (measured difference <0.1%).
     """
     log(f"building features from {len(files)} day(s): {files[0].stem}..{files[-1].stem}")
@@ -111,27 +111,27 @@ def score_current(test, features, y_test):
     try:
         cur = joblib.load(MODEL_PATH)
         return float(mean_absolute_error(y_test, cur.predict(test[features])))
-    except Exception as e:                                  # noqa: BLE001 — any incompatibility
+    except Exception as e:                                  # noqa: BLE001, any incompatibility
         log(f"current model could not be scored ({type(e).__name__}: {e}); treating as no baseline")
         return None
 
 
 def reload_api():
-    """Reload the gunicorn workers via SIGHUP — needs no root (the unit runs as atlas)."""
+    """Reload the gunicorn workers via SIGHUP: needs no root (the unit runs as atlas)."""
     try:
         pid = int(subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", API_UNIT],
                                  capture_output=True, text=True).stdout.strip())
     except ValueError:
         pid = 0
     if pid <= 0:
-        log(f"{API_UNIT} not running — skipping reload (it will load the new model when it next starts)")
+        log(f"{API_UNIT} not running: skipping reload (it will load the new model when it next starts)")
         return False
     cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace") if Path(f"/proc/{pid}").exists() else ""
     if "gunicorn" not in cmdline:
-        log(f"PID {pid} does not look like gunicorn — refusing to signal it")
+        log(f"PID {pid} does not look like gunicorn: refusing to signal it")
         return False
     os.kill(pid, signal.SIGHUP)
-    log(f"sent SIGHUP to {API_UNIT} (pid {pid}) — workers reload with the new model")
+    log(f"sent SIGHUP to {API_UNIT} (pid {pid}): workers reload with the new model")
     return True
 
 
@@ -153,7 +153,7 @@ def main():
     try:
         fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        sys.exit("another retrain is already running — exiting")
+        sys.exit("another retrain is already running: exiting")
 
     started = time.time()
     features = SERVING_NUMERIC + CATEGORICAL
@@ -213,7 +213,7 @@ def main():
             backup.write_bytes(MODEL_PATH.read_bytes())
         tmp_model = MODEL_PATH.with_suffix(".joblib.new")
         joblib.dump(model, tmp_model)
-        os.replace(tmp_model, MODEL_PATH)     # atomic — the API can never see a half-written file
+        os.replace(tmp_model, MODEL_PATH)     # atomic: the API can never see a half-written file
         log(f"promoted -> {MODEL_PATH} (previous kept at {backup.name})")
         reload_api()
     else:
@@ -228,7 +228,7 @@ def main():
         "promoted": bool(promote), "reason": reason,
         "seconds": round(time.time() - started, 1),
     })
-    log(f"done in {time.time() - started:.0f}s — {reason}")
+    log(f"done in {time.time() - started:.0f}s, {reason}")
     tmpdir.cleanup()
 
 

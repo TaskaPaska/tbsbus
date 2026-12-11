@@ -1,7 +1,7 @@
 """Pick which stops to watch.
 
 Run once, up front, before collection starts: it chooses the ~30 stops to gather data for.
-A stop is picked by how busy it is — the more routes passing through it, the higher its
+A stop is picked by how busy it is: the more routes passing through it, the higher its
 priority. Bus stops only.
 """
 import json

@@ -1,4 +1,4 @@
-"""ETL: raw JSONL -> PostgreSQL/PostGIS — phase 2.
+"""ETL: raw JSONL -> PostgreSQL/PostGIS, phase 2.
 
 JSONL stays the re-runnable raw log; this script unrolls it into the typed tables of the
 database. Loading is idempotent per day (on a re-run that day's rows are deleted first).
@@ -21,7 +21,7 @@ import db
 def main():
     ap = argparse.ArgumentParser(description="Load raw TTC JSONL into PostgreSQL/PostGIS.")
     ap.add_argument("--init", action="store_true", help="run schema.sql first")
-    ap.add_argument("--stops", type=Path, help="tracked_stops.json — for the stop table")
+    ap.add_argument("--stops", type=Path, help="tracked_stops.json, for the stop table")
     ap.add_argument("--arrivals", nargs="*", type=Path, default=[], help="arrival-times JSONL files")
     ap.add_argument("--positions", nargs="*", type=Path, default=[], help="positions JSONL files")
     args = ap.parse_args()

@@ -1,4 +1,4 @@
-"""Arrival detection — phase 2 ETL.
+"""Arrival detection: phase 2 ETL.
 
 The collector fetches arrival times for every stop every 30 seconds. Each snapshot reports
 the *minimum* remaining minutes for each upcoming bus, so ``realtimeArrivalMinutes`` acts as
@@ -11,7 +11,7 @@ disappears from later snapshots.
     09:03  route 305  pat 0:01  rt=0
     09:04  (gone)                        <- the bus arrived at roughly 09:03-09:04.
 
-We watch each countdown, and when a bus reaches the stop — the figure having fallen to 0 —
+We watch each countdown, and when a bus reaches the stop, the figure having fallen to 0,
 we record an "arrival".
 """
 import argparse
@@ -31,7 +31,7 @@ MAX_GAP_SECONDS = 180
 # If the bus has not arrived within 2 minutes, treat it as never having come and record no arrival.
 ARRIVAL_MAX_REMAINING_MIN = 2
 # If the countdown falls faster than elapsed time allows (physically impossible, e.g. 24->0 in
-# one step), that is another bus or an API glitch — end the current approach.
+# one step), it is another bus or an API glitch, so end the current approach.
 MAX_DROP_TOLERANCE_MIN = 2
 # A real arrival needs at least two readings; a lone 0 is usually an API glitch.
 MIN_READINGS_FOR_ARRIVAL = 2
@@ -68,7 +68,7 @@ def lanes_from_arrivals(records: Iterable[Dict[str, Any]]) -> Dict[Tuple[str, st
 
     A lane is one stop + route + direction (patternSuffix): route x heading y at stop z is
     lane (z, x, y). Lanes are independent of each other. The source (JSONL or DB) no longer
-    matters here — iter_approaches sorts by time itself.
+    matters here: iter_approaches sorts by time itself.
     """
     lanes: Dict[Tuple[str, str, str], Dict[str, Any]] = defaultdict(
         lambda: {"headsign": "", "readings": []}
@@ -96,9 +96,9 @@ def iter_approaches(readings: List[Reading]):
 
     def arrival_of(approach: List[Reading]) -> Optional[datetime]:
         if len(approach) < MIN_READINGS_FOR_ARRIVAL:
-            return None  # a single reading — most likely a glitch.
+            return None  # a single reading: most likely a glitch.
         if min(r[1] for r in approach) > ARRIVAL_MAX_REMAINING_MIN:
-            return None  # never got close to 0 — not counted as an arrival.
+            return None  # never got close to 0, not counted as an arrival.
         last_ts, last_min, _ = approach[-1]
         return last_ts + timedelta(minutes=last_min)
 

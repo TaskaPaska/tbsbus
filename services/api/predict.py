@@ -1,14 +1,14 @@
-"""Prediction logic — ML model plus live TTC data -> corrected minutes to arrival.
+"""Prediction logic: ML model plus live TTC data -> corrected minutes to arrival.
 
 This module is testable without Flask: `PredictionService` takes one live arrival-times
 entry and returns the model's prediction. The column lists (NUMERIC/CATEGORICAL) must match
-train.py's SERVING_NUMERIC/CATEGORICAL exactly, or model.predict() will fail — or, worse,
+train.py's SERVING_NUMERIC/CATEGORICAL exactly, or model.predict() will fail, or, worse,
 quietly return nonsense.
 
-Avoiding train/serve skew: build_features.py also produces more columns (trend —
-rt_delta_min/rt_rate/stall_s, GPS — veh_dist_m/...), but those need reading history and
+Avoiding train/serve skew: build_features.py also produces more columns (trend:
+rt_delta_min/rt_rate/stall_s, GPS: veh_dist_m/...), but those need reading history and
 position polls, which /predict's single live call does not have. So they are *not* in the
-training contract either (see train.py's EXPERIMENTAL_NUMERIC) — which means no placeholder
+training contract either (see train.py's EXPERIMENTAL_NUMERIC), which means no placeholder
 columns are needed here. Measurement favours this: the base-contract model scores 2.00 min
 MAE live, while one trained with trend+GPS (fed NaNs live) scores 2.03.
 
@@ -22,15 +22,15 @@ from typing import Any, Dict, List
 import joblib
 import pandas as pd
 
-# train.py's feature contract — column names and order must match the model's fit exactly.
+# train.py's feature contract: column names and order must match the model's fit exactly.
 NUMERIC = ["rt_min", "sched_min", "hour", "dow"]
 CATEGORICAL = ["route", "stop_id", "pattern"]
-# Georgia is permanently UTC+4 with no DST — the same constant lives in build_features.py.
+# Georgia is permanently UTC+4 with no DST: the same constant lives in build_features.py.
 TBILISI_UTC_OFFSET_H = 4
 
 
 def _now_local() -> datetime:
-    """Current time in Tbilisi local time — for the hour/dow features."""
+    """Current time in Tbilisi local time: for the hour/dow features."""
     return datetime.now(timezone.utc) + timedelta(hours=TBILISI_UTC_OFFSET_H)
 
 
@@ -76,7 +76,7 @@ class PredictionService:
     def predict_stop(self, stop_id: str, payload: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Return per-bus predictions from a live arrival-times payload.
 
-        Only `realtime` entries are used — the model was trained on realtime records alone.
+        Only `realtime` entries are used: the model was trained on realtime records alone.
         Each result carries both the model's prediction and the operator baseline, so the two
         can be compared side by side.
         """

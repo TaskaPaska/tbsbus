@@ -1,6 +1,6 @@
 # /etc/systemd/system/ttc-route-shape.timer
 # Daily. Route changes are published on human timescales (days), so once a day is plenty and
-# keeps the diff unit exactly one day — easy to reason about when something does change.
+# keeps the diff unit exactly one day: easy to reason about when something does change.
 #
 # 04:00 UTC = 08:00 Tbilisi: deliberately clear of the Sunday 03:00 retrain, and the resulting
 # snapshot is already in place before the morning commute it describes.

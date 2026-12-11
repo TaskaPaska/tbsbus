@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Stop, PredictResponse } from './models';
 
-// HTTP logic in one place — relative paths reach Flask in dev via proxy.conf.json.
+// HTTP logic in one place: relative paths reach Flask in dev via proxy.conf.json.
 @Injectable({ providedIn: 'root' })
 export class StopService {
   constructor(private http: HttpClient) {}
@@ -17,7 +17,7 @@ export class StopService {
   }
 }
 
-// Distance in metres between two coordinates (Haversine) — for the "near me" stop.
+// Distance in metres between two coordinates (Haversine): for the "near me" stop.
 export function distanceMeters(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const R = 6371000;
   const toRad = (d: number) => (d * Math.PI) / 180;

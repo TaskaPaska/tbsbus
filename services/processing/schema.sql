@@ -1,4 +1,4 @@
--- PostgreSQL + PostGIS schema — the target store for phase 2 ETL.
+-- PostgreSQL + PostGIS schema: the target store for phase 2 ETL.
 --
 -- Design: JSONL stays the raw, re-runnable log; this database is the *queryable* store that
 -- load_to_db.py unrolls those payloads into, as typed columns. detect_arrivals and
@@ -10,7 +10,7 @@
 CREATE EXTENSION IF NOT EXISTS postgis;
 
 -- 1) The stop dimension. Source: collector/tracked_stops.json.
---    geom — a PostGIS point (geography, WGS84) — for distance and map queries.
+--    geom: a PostGIS point (geography, WGS84), for distance and map queries.
 CREATE TABLE IF NOT EXISTS stop (
     id           text PRIMARY KEY,
     name         text,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS stop (
     geom         geography(Point, 4326)
 );
 
--- 2) Arrival-time snapshots — one element of the payload (one upcoming bus in one poll).
+-- 2) Arrival-time snapshots: one element of the payload (one upcoming bus in one poll).
 --    This is the raw source of the ML training data.
 CREATE TABLE IF NOT EXISTS arrival_snapshot (
     id           bigserial PRIMARY KEY,
@@ -35,11 +35,11 @@ CREATE TABLE IF NOT EXISTS arrival_snapshot (
     rt_min       integer,                -- realtimeArrivalMinutes (the operator's prediction)
     sched_min    integer                 -- scheduledArrivalMinutes (the timetable)
 );
--- Lane scan (stop, route, pattern ordered by time) — the main query behind arrival detection.
+-- Lane scan (stop, route, pattern ordered by time): the main query behind arrival detection.
 CREATE INDEX IF NOT EXISTS ix_snap_lane ON arrival_snapshot (stop_id, route, pattern, ts);
 CREATE INDEX IF NOT EXISTS ix_snap_date ON arrival_snapshot (src_date);
 
--- 3) Vehicle positions — the locations endpoint payload, unrolled. geom is a PostGIS point.
+-- 3) Vehicle positions: the locations endpoint payload, unrolled. geom is a PostGIS point.
 CREATE TABLE IF NOT EXISTS vehicle_position (
     id           bigserial PRIMARY KEY,
     ts           timestamptz NOT NULL,
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS vehicle_position (
 );
 CREATE INDEX IF NOT EXISTS ix_pos_route ON vehicle_position (route_id, ts);
 
--- 4) Detected arrivals — the output of detect_arrivals.py (source/audit trail for ML labels).
+-- 4) Detected arrivals: the output of detect_arrivals.py (source/audit trail for ML labels).
 CREATE TABLE IF NOT EXISTS arrival_event (
     id               bigserial PRIMARY KEY,
     stop_id          text NOT NULL,

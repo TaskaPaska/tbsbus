@@ -1,4 +1,4 @@
-# ingest — Kafka -> PostgreSQL consumer (phase 2)
+# ingest: Kafka -> PostgreSQL consumer (phase 2)
 
 The collector publishes snapshots to Kafka topics (`ttc.arrivals`, `ttc.positions`)
 *alongside* the JSONL. This consumer reads them and writes to Postgres (append-only),
@@ -13,7 +13,7 @@ collector ──┬─▶ JSONL (durable raw log)
 - **JSONL stays the durable source**; Kafka is only a streaming transport. The database can
   be rebuilt from the JSONL at any time (the batch `load_to_db.py`).
 - **At-least-once**: the DB batch is written first, then the offset is committed. On a crash
-  the last batch repeats — acceptable for an append-only analytical table.
+  the last batch repeats: acceptable for an append-only analytical table.
 - **Opt-in**: the collector writes to Kafka only when `KAFKA_BOOTSTRAP` is set. The systemd
   collector on atlas runs without that variable, so it stays JSONL-only, exactly as before.
 - **Batch/time flush**: `INGEST_BATCH` (default 500) or `INGEST_FLUSH_SECONDS` (default 5).
@@ -21,7 +21,7 @@ collector ──┬─▶ JSONL (durable raw log)
 ## Running
 
 ```bash
-# with compose (recommended) — kafka + collector + ingest + postgres together:
+# with compose (recommended): kafka + collector + ingest + postgres together:
 docker compose up --build
 
 # or on its own, from the host (Kafka in compose, reachable at localhost:29092):

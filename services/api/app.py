@@ -1,4 +1,4 @@
-"""Flask REST service — serves live arrival predictions to the frontend.
+"""Flask REST service: serves live arrival predictions to the frontend.
 
 A thin layer: it holds no ML or feature logic (that is in predict.py) and reuses the
 collector's existing TTCClient for live data rather than duplicating it. In dev the
@@ -23,11 +23,11 @@ sys.path.insert(0, str(_COLLECTOR))
 from ttc_client import TTCClient  # noqa: E402
 
 MODEL_PATH = Path(os.getenv("MODEL_PATH", Path(__file__).resolve().parents[1] / "ml" / "model.joblib"))
-# Every stop in the city (list_all_stops.py) — for the frontend's search, map and "near me".
+# Every stop in the city (list_all_stops.py): for the frontend's search, map and "near me".
 # predict.py treats stop_id as a category and maps unseen values to "missing", so /predict
 # works for any real TTC stop_id, not only the tracked subset.
 ALL_STOPS_FILE = Path(os.getenv("ALL_STOPS_FILE", _COLLECTOR / "all_stops.json"))
-# Fallback until list_all_stops.py has run — the tracked subset still beats an empty list.
+# Fallback until list_all_stops.py has run: the tracked subset still beats an empty list.
 TRACKED_STOPS_FILE = Path(os.getenv("TRACKED_STOPS_FILE", _COLLECTOR / "tracked_stops.json"))
 
 
@@ -60,13 +60,13 @@ def health():
 
 @app.get("/stops")
 def stops():
-    """The list of covered stops — for the frontend's search and map."""
+    """The list of covered stops: for the frontend's search and map."""
     return jsonify(stops=STOPS)
 
 
 @app.get("/predict/<stop_id>")
 def predict(stop_id: str):
-    """Live prediction for one stop — our model against the operator baseline, per bus."""
+    """Live prediction for one stop: our model against the operator baseline, per bus."""
     try:
         payload = client.arrival_times(stop_id)
     except requests.HTTPError as e:

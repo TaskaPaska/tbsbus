@@ -1,9 +1,9 @@
-# services/ml — model training and retraining
+# services/ml: model training and retraining
 
 We learn the minutes remaining until arrival from `build_features.py`'s `training.csv` and
 save `model.joblib`, which `services/api` then uses.
 
-## Versions — important
+## Versions: important
 
 The model must be trained with the *same* versions that are on the API host
 (`requirements.txt`: `scikit-learn==1.5.2`, `pandas==2.2.3`). A `model.joblib` pickled by a
@@ -25,7 +25,7 @@ MAE by `rt_min` range. The held-out day defaults to the last day in the data (ch
 `--test-day`).
 
 **The feature contract** (`SERVING_NUMERIC`) deliberately matches what `predict.py` can
-compute live. `build_features.py` produces more columns (trend, GPS distance) — those are
+compute live. `build_features.py` produces more columns (trend, GPS distance), those are
 available via `--with-experimental`, but they make the result *worse* in production, because
 `/predict` does not have them live (measured: 1.999 -> 2.029 min MAE). See the comments in
 `train.py`.
@@ -44,7 +44,7 @@ compare -> promote.
   *both* the operator baseline and the model currently running. Otherwise the old one stays.
 - **Atomic replacement:** `os.replace`, with the previous version kept as `model.joblib.prev`.
 - **Reload:** `SIGHUP` to the gunicorn master (no root needed).
-- **History:** `data/retrain-history.jsonl` — the MAEs and the decision for every run.
+- **History:** `data/retrain-history.jsonl`, the MAEs and the decision for every run.
 - **Memory:** features are built day by day; the peak is ~2.5GB (safe on an 8GB atlas). The
   unit sets `MemoryMax=4G` so unexpected growth kills the retrain rather than the collector.
 

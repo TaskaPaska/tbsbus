@@ -1,4 +1,4 @@
-# Phase 4 — k3s manifests. namespace + config + secret.
+# Phase 4: k3s manifests. namespace + config + secret.
 #
 # Node layout (the RAM reality: atlas/laptops 8GB, forge 32GB):
 #   atlas      (k3s server, always on)      -> postgres, kafka     label: ttc/storage=true
@@ -31,10 +31,10 @@ data:
   KAFKA_TOPIC_POSITIONS: "ttc.positions"
   KAFKA_GROUP: "ttc-ingest"
 ---
-# Secret — placeholders. Set the real values with kubectl (they are not committed):
+# Secret: placeholders. Set the real values with kubectl (they are not committed):
 #   kubectl -n ttc create secret generic ttc-secret \
 #     --from-literal=API_KEY=<real> --from-literal=POSTGRES_PASSWORD=ttc
-# (This manifest only documents the structure — prefer the command above over applying it.)
+# (This manifest only documents the structure: prefer the command above over applying it.)
 apiVersion: v1
 kind: Secret
 metadata:

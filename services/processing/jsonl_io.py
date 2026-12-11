@@ -6,7 +6,7 @@ did reach the disk. The data in that hole was never written and cannot be recove
 
 What that cost us: on 2026-11-29 the weekly retrain died 26 seconds in on a bare
 `json.loads(line)` over two such lines in 2026-11-22.jsonl, so that week's retrain simply
-never happened — and the same window would have failed on every later attempt too. One
+never happened, and the same window would have failed on every later attempt too. One
 unreadable line out of 63,063 should cost one line, not the run.
 
 Two things are deliberate:
@@ -48,10 +48,10 @@ def iter_records(paths: Iterable[Path], label: str = "jsonl") -> Iterator[Dict[s
                 yield rec
         if bad:
             print(f"  ! {label}: skipped {bad:,} unreadable line(s) in {path.name} "
-                  f"({ok:,} good) — likely a power cut while writing", file=sys.stderr, flush=True)
+                  f"({ok:,} good), likely a power cut while writing", file=sys.stderr, flush=True)
         if ok == 0 and bad > 0:
             raise ValueError(
-                f"{path}: {bad} line(s) and not one readable record — refusing to continue. "
+                f"{path}: {bad} line(s) and not one readable record, refusing to continue. "
                 f"Check this is really a {label} JSONL file."
             )
         total_bad += bad

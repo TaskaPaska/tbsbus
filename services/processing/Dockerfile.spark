@@ -1,4 +1,4 @@
-# Spark standalone (master/worker/submit in one image). apache/spark — JVM + spark-submit + Python.
+# Spark standalone (master/worker/submit in one image). apache/spark, JVM + spark-submit + Python.
 # applyInPandas needs pandas + pyarrow on the workers; the postgres JDBC driver is baked in.
 FROM apache/spark:3.5.3
 

@@ -3,7 +3,7 @@
 # This builds the history that route-change detection needs; a single snapshot proves nothing,
 # so the value of this unit is entirely in it having run yesterday too.
 [Unit]
-Description=TBS Bus — snapshot official route shapes (stop order + polyline)
+Description=TBS Bus: snapshot official route shapes (stop order + polyline)
 After=network-online.target
 Wants=network-online.target
 

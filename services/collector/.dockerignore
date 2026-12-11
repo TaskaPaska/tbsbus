@@ -1,4 +1,4 @@
-# The secret arrives at runtime from env_file — it must never be baked into the image.
+# The secret arrives at runtime from env_file: it must never be baked into the image.
 .env
 __pycache__/
 *.pyc

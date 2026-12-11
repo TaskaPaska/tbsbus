@@ -1,4 +1,4 @@
-# PostgreSQL + PostGIS — stateful, on atlas (ttc/storage=true). The schema is created by the
+# PostgreSQL + PostGIS: stateful, on atlas (ttc/storage=true). The schema is created by the
 # ingest consumer at startup (db.init_schema -> schema.sql, CREATE EXTENSION postgis).
 apiVersion: v1
 kind: Service
@@ -6,7 +6,7 @@ metadata:
   name: postgres
   namespace: ttc
 spec:
-  clusterIP: None          # headless — stable DNS for the StatefulSet (postgres.ttc.svc)
+  clusterIP: None          # headless: stable DNS for the StatefulSet (postgres.ttc.svc)
   selector:
     app: postgres
   ports:

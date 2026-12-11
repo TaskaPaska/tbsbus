@@ -17,13 +17,13 @@ class KafkaSink:
         self.producer = None
         if not self.enabled:
             return
-        from kafka import KafkaProducer  # lazy — only needed when enabled
+        from kafka import KafkaProducer  # lazy: only needed when enabled
         self.producer = KafkaProducer(
             bootstrap_servers=[b.strip() for b in bootstrap.split(",")],
             value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode("utf-8"),
             key_serializer=lambda k: k.encode("utf-8") if k is not None else None,
             acks=acks,            # 1 = leader ack, enough for a single broker
-            linger_ms=linger_ms,  # small batches — the poll cycle is infrequent anyway
+            linger_ms=linger_ms,  # small batches: the poll cycle is infrequent anyway
             retries=3,
         )
 

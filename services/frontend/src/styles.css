@@ -1,4 +1,4 @@
-/* Global theme — "Nocturne" (from the Claude Design handoff bundle, ds/styles.css).
+/* Global theme: "Nocturne" (from the Claude Design handoff bundle, ds/styles.css).
    Tokens live on :root so scoped components can use them too. */
 
 :root {
@@ -63,7 +63,7 @@ body { overscroll-behavior-y: none; }
 
 .num { font-variant-numeric: tabular-nums; }
 
-/* — buttons — */
+/* buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer; font-family: inherit; font-weight: 500; font-size: 14px; line-height: 1.2;
@@ -79,7 +79,7 @@ body { overscroll-behavior-y: none; }
 .btn-ghost { color: var(--accent); padding-inline: 4px; }
 .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-/* — inputs — */
+/* inputs */
 .input {
   width: 100%; min-height: 38px; padding: 7px 11px;
   font: inherit; font-size: 14px; color: var(--text); caret-color: var(--accent);
@@ -90,7 +90,7 @@ body { overscroll-behavior-y: none; }
 .input:hover { border-color: color-mix(in srgb, var(--text) 45%, transparent); }
 .input:focus-visible { border-color: var(--accent); outline-offset: 0; }
 
-/* — segmented control — */
+/* segmented control */
 .seg {
   display: inline-flex; overflow: hidden;
   border: 1px solid var(--divider); border-radius: var(--r-md);
@@ -104,14 +104,14 @@ body { overscroll-behavior-y: none; }
 .seg-opt.on { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .seg-opt:not(.on):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 
-/* — card — */
+/* card */
 .card {
   display: flex; flex-direction: column; gap: 8px;
   padding: 12px 14px; border-radius: var(--r-md); background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
-/* — route number badge — */
+/* route number badge */
 .route-badge {
   flex: none; min-width: 40px; text-align: center;
   padding: 3px 8px; border-radius: var(--r-sm);
@@ -123,13 +123,13 @@ body { overscroll-behavior-y: none; }
   font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2);
 }
 
-/* — scrolling — */
+/* scrolling */
 .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--n-800) transparent; }
 .scroll::-webkit-scrollbar { width: 8px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--n-800); border-radius: 4px; }
 .scroll::-webkit-scrollbar-track { background: transparent; }
 
-/* — Leaflet dark-theme adjustments —
+/* Leaflet dark-theme adjustments
    No free, key-less dark basemap is available any more (CARTO started demanding an API key
    and returns tiles stamped "API KEY REQUIRED"), so we take OSM's ordinary light tiles and
    turn them dark with a CSS filter: invert + hue-rotate keeps the colours sane (water stays
@@ -158,7 +158,7 @@ body { overscroll-behavior-y: none; }
 }
 .leaflet-tooltip::before { display: none !important; }
 
-/* Cluster colours — the default green/yellow clashes with the design. */
+/* Cluster colours: the default green/yellow clashes with the design. */
 .marker-cluster {
   background: color-mix(in srgb, var(--accent) 28%, transparent) !important;
   color: var(--accent-100) !important;

@@ -1,12 +1,12 @@
-"""Distributed feature engineering with Apache Spark — phase 3.
+"""Distributed feature engineering with Apache Spark: phase 3.
 
 Does the same job as build_features.py, but **distributed**: it reads arrival_snapshot from
 Postgres over JDBC (partitioned by id), spreads the lanes across workers and runs the *same*
 `iter_approaches` logic on each lane (applyInPandas). The distribution is real, but the ML
-result is unchanged — the core is the same, already-verified code.
+result is unchanged: the core is the same, already-verified code.
 
 `--master`: local[*] in dev (one JVM, java required); spark://spark-master:7077 for the demo,
-where the forge/laptop workers join via the master's URL — no code change needed.
+where the forge/laptop workers join via the master's URL: no code change needed.
 
 Run (in a container, see Dockerfile.spark / docker-compose):
     spark-submit --master spark://spark-master:7077 --py-files detect_arrivals.py \\
@@ -19,11 +19,11 @@ import pandas as pd
 from pyspark.sql import SparkSession
 from pyspark.sql.types import (DoubleType, IntegerType, StructField, StructType, StringType)
 
-# The same logic and constants as the batch version — shipped to executors via --py-files.
+# The same logic and constants as the batch version: shipped to executors via --py-files.
 from detect_arrivals import iter_approaches
 from build_features import MAX_LABEL_MIN, TBILISI_UTC_OFFSET_H
 
-# Output schema for applyInPandas — exactly build_features.py's columns.
+# Output schema for applyInPandas: exactly build_features.py's columns.
 OUT_SCHEMA = StructType([
     StructField("stop_id", StringType()),
     StructField("route", StringType()),
@@ -66,7 +66,7 @@ def lane_to_rows(pdf: pd.DataFrame) -> pd.DataFrame:
 
 
 def jdbc_bounds(spark, url, props):
-    """min/max of id — for a partitioned JDBC read."""
+    """min/max of id: for a partitioned JDBC read."""
     q = "(SELECT min(id) lo, max(id) hi FROM arrival_snapshot WHERE realtime) t"
     row = spark.read.jdbc(url, q, properties=props).first()
     return (row["lo"], row["hi"]) if row and row["lo"] is not None else (0, 0)
@@ -79,11 +79,11 @@ def main():
     ap.add_argument("--user", default="ttc")
     ap.add_argument("--password", default="ttc")
     ap.add_argument("--partitions", type=int, default=8, help="JDBC read partitions (by id)")
-    ap.add_argument("--out", help="output dir for training CSV (coalesced) — local/shared FS")
-    ap.add_argument("--out-table", help="output Postgres table (distributed JDBC write — better on k8s)")
+    ap.add_argument("--out", help="output dir for training CSV (coalesced), local/shared FS")
+    ap.add_argument("--out-table", help="output Postgres table (distributed JDBC write, better on k8s)")
     args = ap.parse_args()
     if not args.out and not args.out_table:
-        ap.error("pass --out (CSV) or --out-table (Postgres) — at least one")
+        ap.error("pass --out (CSV) or --out-table (Postgres): at least one")
 
     spark = (SparkSession.builder.appName("ttc-features").master(args.master)
              .getOrCreate())
@@ -92,7 +92,7 @@ def main():
     lo, hi = jdbc_bounds(spark, args.jdbc, props)
     print(f"arrival_snapshot id range: {lo}..{hi}", flush=True)
 
-    # Partitioned read — each partition covers one range of ids.
+    # Partitioned read: each partition covers one range of ids.
     snaps = spark.read.jdbc(
         args.jdbc, "(SELECT id, ts, stop_id, route, pattern, rt_min, sched_min "
                    "FROM arrival_snapshot WHERE realtime) t",
@@ -103,7 +103,7 @@ def main():
     rows = (snaps.groupBy("stop_id", "route", "pattern")
             .applyInPandas(lane_to_rows, schema=OUT_SCHEMA)).cache()
 
-    # Order does not matter — train.py splits by day, not by row order, so no orderBy.
+    # Order does not matter: train.py splits by day, not by row order, so no orderBy.
     n = rows.count()
     print(f"training rows: {n:,}", flush=True)
 
@@ -112,7 +112,7 @@ def main():
          .option("header", True).option("nullValue", "").csv(args.out))
         print(f"wrote training CSV -> {args.out}", flush=True)
     if args.out_table:
-        # Distributed JDBC write — needs no shared FS (the main route on k8s).
+        # Distributed JDBC write: needs no shared FS (the main route on k8s).
         rows.write.jdbc(args.jdbc, args.out_table, mode="overwrite", properties=props)
         print(f"wrote training rows -> Postgres table {args.out_table}", flush=True)
 

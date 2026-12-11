@@ -3,7 +3,7 @@
 # retrain.py promotes the new model only if it beats BOTH the operator baseline and the
 # model currently live, so a bad run is a no-op rather than a regression.
 [Unit]
-Description=TBS Bus — rebuild features and retrain the arrival-prediction model
+Description=TBS Bus: rebuild features and retrain the arrival-prediction model
 After=network-online.target
 Wants=network-online.target
 
