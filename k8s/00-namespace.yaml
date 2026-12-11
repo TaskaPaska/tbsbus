@@ -1,12 +1,12 @@
-# ფაზა 4 — k3s მანიფესტები. namespace + კონფიგი + secret.
+# Phase 4 — k3s manifests. namespace + config + secret.
 #
-# კვანძების განაწილება (RAM-რეალობა: atlas/laptops 8GB, forge 32GB):
-#   atlas      (k3s server, ყოველთვის ჩართული) -> postgres, kafka     label: ttc/storage=true
-#   forge      (32GB, მთავარი სამუშაო კვანძი)   -> collector,ingest,api,spark-master,spark-worker
+# Node layout (the RAM reality: atlas/laptops 8GB, forge 32GB):
+#   atlas      (k3s server, always on)      -> postgres, kafka     label: ttc/storage=true
+#   forge      (32GB, the main work node)   -> collector,ingest,api,spark-master,spark-worker
 #                                          labels: ttc/role=compute, ttc/spark=true
-#   laptop-1/2 (8GB, Linux VM)          -> spark-worker მხოლოდ        label: ttc/spark=true
+#   laptop-1/2 (8GB, Linux VM)              -> spark-worker only   label: ttc/spark=true
 #
-# ლეიბლები კვანძებზე (atlas-დან):
+# Labels on the nodes (from atlas):
 #   kubectl label node <atlas>  ttc/storage=true
 #   kubectl label node <forge>  ttc/role=compute ttc/spark=true
 #   kubectl label node <lap1>   ttc/spark=true
@@ -31,10 +31,10 @@ data:
   KAFKA_TOPIC_POSITIONS: "ttc.positions"
   KAFKA_GROUP: "ttc-ingest"
 ---
-# Secret — placeholder-ები. რეალურ მნიშვნელობებს დააყენე kubectl-ით (არ commit-დება):
+# Secret — placeholders. Set the real values with kubectl (they are not committed):
 #   kubectl -n ttc create secret generic ttc-secret \
-#     --from-literal=API_KEY=<რეალური> --from-literal=POSTGRES_PASSWORD=ttc
-# (ეს manifest მხოლოდ სტრუქტურის დოკუმენტია — apply-ის ნაცვლად ზემოთა ბრძანება ამჯობინე.)
+#     --from-literal=API_KEY=<real> --from-literal=POSTGRES_PASSWORD=ttc
+# (This manifest only documents the structure — prefer the command above over applying it.)
 apiVersion: v1
 kind: Secret
 metadata:

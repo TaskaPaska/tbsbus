@@ -6,11 +6,11 @@ import * as LeafletNS from 'leaflet';
 import 'leaflet.markercluster';
 import { Stop } from './models';
 
-// leaflet.markercluster არის UMD-პლაგინი: ის *გლობალურ* `L`-ს ამატებს markerClusterGroup-ს.
-// `import * as L from 'leaflet'` კი ES-მოდულის namespace-ს აბრუნებს, რომელიც გაყინულია — ამიტომ
-// პლაგინის დამატება მასზე ვერ ხვდება და `L.markerClusterGroup is not a function` იჭრება
-// ngAfterViewInit-ში. შედეგად რუკაზე *არცერთი* გაჩერება არ ჩნდებოდა (tile-ები ჩანდა, მარკერები — არა).
-// ამიტომ კონსტრუქტორებს გლობალური ობიექტიდან ვიღებთ, სადაც პლაგინი მართლა დაჯდა.
+// leaflet.markercluster is a UMD plugin: it adds markerClusterGroup to the *global* `L`.
+// `import * as L from 'leaflet'` returns the ES module namespace, which is frozen — so the
+// plugin never lands on it and `L.markerClusterGroup is not a function` throws inside
+// ngAfterViewInit. The result was that *no* stop appeared on the map (tiles showed, markers did not).
+// So the constructors are taken from the global object, where the plugin actually landed.
 type LeafletWithCluster = typeof LeafletNS & {
   markerClusterGroup(options?: LeafletNS.MarkerClusterGroupOptions): LeafletNS.MarkerClusterGroup;
 };
@@ -18,15 +18,15 @@ const L = ((window as unknown as { L?: LeafletWithCluster }).L ?? LeafletNS) as 
 
 export interface UserPos { lat: number; lon: number; accuracy: number; }
 
-// Leaflet რუკა. აქამდე რუკა/GPS არასწორად მუშაობდა — ამ კომპონენტში სამი კონკრეტული მიზეზია
-// გასწორებული:
-//   1. კონტეინერს ზომა ხშირად ჯერ არ აქვს, როცა რუკა იქმნება (flex/grid layout, mobile-ზე
-//      ჩანართის გადართვა) — Leaflet მაშინ არასწორ ზომას იმახსოვრებს და tile-ები "იჭრება".
-//      ამას ResizeObserver + invalidateSize აგვარებს.
-//   2. არჩევისას ერთდროულად ეშვებოდა zoomToShowLayer-ის ანიმაცია და setView — ორი ანიმაცია
-//      ერთმანეთს ებრძოდა და რუკა შემთხვევით ადგილას ჩერდებოდა. ახლა ერთი გზაა.
-//   3. მარკერები ყოველ ngOnChanges-ზე თავიდან იხატებოდა (2,710 მარკერი) — ახლა მხოლოდ მაშინ,
-//      როცა თავად სია შეიცვალა.
+// The Leaflet map. Map/GPS used to misbehave; three specific causes are fixed in this
+// component:
+//   1. The container often has no size yet when the map is created (flex/grid layout,
+//      switching tabs on mobile) — Leaflet then remembers the wrong size and tiles get "cut".
+//      ResizeObserver + invalidateSize solves that.
+//   2. On selection, zoomToShowLayer's animation and setView ran at once — two animations
+//      fighting each other left the map at a random place. Now there is one path.
+//   3. Markers were redrawn on every ngOnChanges (2,710 of them) — now only when the list
+//      itself has changed.
 @Component({
   selector: 'app-map',
   standalone: true,
@@ -55,15 +55,15 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   ngAfterViewInit(): void {
     this.map = L.map(this.host.nativeElement, {
-      center: [41.7151, 44.8271],           // თბილისის ცენტრი
+      center: [41.7151, 44.8271],           // the centre of Tbilisi
       zoom: 13,
       zoomControl: true,
-      preferCanvas: true,                    // 2,710 წრიული მარკერი SVG-ზე ბევრად ნელია
+      preferCanvas: true,                    // 2,710 circle markers are far slower as SVG
     });
 
-    // OSM-ის სტანდარტული tile-ები — გასაღების გარეშე. CARTO-ს მუქი basemap ახლა API key-ს
-    // ითხოვს (tile-ები "API KEY REQUIRED" წარწერით მოდის), ამიტომ ღია tile-ებს ვიღებთ და
-    // მუქად CSS-ით ვაქცევთ (.leaflet-tile-pane ფილტრი styles.css-ში). ატრიბუცია სავალდებულოა.
+    // Standard OSM tiles — no key needed. CARTO's dark basemap now demands an API key
+    // (tiles come back stamped "API KEY REQUIRED"), so we take the light tiles and turn them
+    // dark in CSS (the .leaflet-tile-pane filter in styles.css). Attribution is required.
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap',
@@ -74,16 +74,16 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
         maxClusterRadius: 60,
         disableClusteringAtZoom: 17,
         showCoverageOnHover: false,
-        chunkedLoading: true,                // 2,710 მარკერის დამატება UI-ს რომ არ გააჩეროს
+        chunkedLoading: true,                // so adding 2,710 markers does not freeze the UI
       } as LeafletNS.MarkerClusterGroupOptions);
       this.map.addLayer(this.cluster);
     } else {
-      // ჯგუფვის გარეშეც რუკა უნდა მუშაობდეს — ცარიელი რუკა ყველაზე ცუდი შედეგია.
+      // The map must work even without clustering — an empty map is the worst outcome.
       console.warn('leaflet.markercluster unavailable — falling back to unclustered markers');
       this.plain = L.layerGroup().addTo(this.map);
     }
 
-    // კონტეინერის ზომის ნებისმიერი ცვლილება (layout, ჩანართი, ორიენტაცია) -> გადაზომვა.
+    // Any change in container size (layout, tab, orientation) -> re-measure.
     this.ro = new ResizeObserver(() => this.map?.invalidateSize());
     this.ro.observe(this.host.nativeElement);
 
@@ -137,7 +137,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
     const { lat, lon, accuracy } = this.userPos;
-    // სიზუსტის რადიუსი ცალკე წრეა — თუ GPS სუსტია, მომხმარებელი ხედავს, რომ წერტილი მიახლოებითია.
+    // The accuracy radius is a separate circle — with weak GPS the user can see the point is approximate.
     if (!this.userCircle) {
       this.userCircle = L.circle([lat, lon], {
         radius: accuracy, color: '#9184d9', weight: 1,
@@ -156,7 +156,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.userMarker.bringToFront();
   }
 
-  /** მომხმარებლის პოზიციაზე გადასვლა — „მდებარეობა" ღილაკიდან. */
+  /** Jump to the user's position — from the "locate" button. */
   flyToUser(): void {
     if (this.map && this.userPos) {
       this.map.setView([this.userPos.lat, this.userPos.lon], 16, { animate: true });
@@ -174,7 +174,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
     const target: LeafletNS.LatLngExpression = [stop.lat, stop.lon];
     const zoom = Math.max(this.map.getZoom(), 16);
     if (marker && this.cluster?.hasLayer(marker)) {
-      // zoomToShowLayer თავად ამოძრავებს რუკას; setView-ს *არ* ვუშვებთ პარალელურად.
+    // zoomToShowLayer moves the map itself; we do *not* run setView alongside it.
       this.cluster.zoomToShowLayer(marker, () => marker.bringToFront());
     } else {
       this.map.setView(target, zoom, { animate });

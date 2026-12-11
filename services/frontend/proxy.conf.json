@@ -1,5 +1,5 @@
 {
-  "//": "dev proxy — ng serve-ის /predict და /health Flask API-ზე (localhost:5000) გადააქვს, CORS-ის გარეშე.",
+  "//": "dev proxy — forwards ng serve's /predict and /health to the Flask API (localhost:5000), without CORS.",
   "/predict": { "target": "http://localhost:5000", "secure": false },
   "/stops": { "target": "http://localhost:5000", "secure": false },
   "/health": { "target": "http://localhost:5000", "secure": false }

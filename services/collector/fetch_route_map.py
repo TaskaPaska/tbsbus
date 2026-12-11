@@ -1,13 +1,13 @@
-"""route_id -> shortName მეპინგის გენერაცია (route_map.json).
+"""Generate the route_id -> shortName mapping (route_map.json).
 
-positions.jsonl-ში ვხედავთ route_id-ს (მაგ. "R101593"), მაგრამ არა route-ის ნომერს (shortName,
-მაგ. "388"), რომელსაც build_features.py იყენებს lane-ის გასაღებად. tracked_stops.json ამ
-წყვილს არ ინახავს (მხოლოდ ორ ცალკე დალაგებულ სიას — route_ids და routes — თანმიმდევრობის
-გარანტიის გარეშე). ეს სკრიპტი მსუბუქია: მხოლოდ ერთხელ /routes-ს ეხმაურება (არა route_stops-ს
-ყველა route/მიმართულებაზე, როგორც select_stops.py), ასე რომ tracked_stops.json-ის თავიდან
-გენერირება/არჩეული გაჩერებების შეცვლა არ სჭირდება.
+positions.jsonl records a route_id (e.g. "R101593") but not the route number (shortName,
+e.g. "388") that build_features.py uses as its lane key. tracked_stops.json does not store
+that pairing — only two separately sorted lists, route_ids and routes, with no guarantee
+they line up. This script is cheap: one call to /routes, rather than route_stops for every
+route and direction the way select_stops.py does, so it needs no regeneration of
+tracked_stops.json and no change to the selected stops.
 
-გამოყენება:
+Usage:
     cd services/collector && python fetch_route_map.py
 """
 import json

@@ -1,2 +1,2 @@
-kafka-python-ng==2.2.3   # -ng ფორკი: ორიგინალი kafka-python Python 3.12-ზე ვერ მუშაობს (vendored six). API იგივეა.
+kafka-python-ng==2.2.3   # The -ng fork: the original kafka-python breaks on Python 3.12 (vendored six). Same API.
 psycopg2-binary==2.9.9

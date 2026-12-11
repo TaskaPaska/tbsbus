@@ -1,12 +1,12 @@
-"""TTC მონაცემების შეგროვება — ფაზა 1.
+"""TTC data collection — phase 1.
 
-გროვდება:
-  data/raw/arrival-times/YYYY-MM-DD.jsonl   თითო ჩანაწერი თითო გაჩერებისთვის
-  data/raw/positions/YYYY-MM-DD.jsonl       თითო ჩანაწერი თითო მარშრუტისთვის
+Collected into:
+  data/raw/arrival-times/YYYY-MM-DD.jsonl   one record per stop
+  data/raw/positions/YYYY-MM-DD.jsonl       one record per route
 
-ინახება მთლიანი payload-ი, ასევე რამდენიმე დამატებითი მონაცემი (timestamp, endpoint, id).
-აქედან არაფერი არ იშლება ან არ ხდება ტრანსოფრმაცია, ეს უკანასკნელი ნაწილი მეორე ფაზის ETL-ისთვისაა,
-რომელიც ხელახლა გაშვებადია.
+The whole payload is stored, plus a little metadata (timestamp, endpoint, id). Nothing is
+dropped or transformed here; that belongs to the phase-2 ETL, which is re-runnable.
+
 """
 import json
 import signal
@@ -23,7 +23,7 @@ from kafka_sink import KafkaSink
 from ttc_client import TTCClient
 
 
-# დამხმარე ფუნქციები, რომ timestamp-ები ყოველთვის ერთნაირი ფორმატით იყოს ჩაწერილი (ISO 8601 UTC).
+# Helpers, so timestamps are always written in one format (ISO 8601 UTC).
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -33,7 +33,7 @@ def utc_date() -> str:
 
 
 class JsonlWriter:
-    """ფუნქცია, რომელიც ყოველი დღისთვის ახალ ფაილს ქმნის და მონაცემებს აგროვებს."""
+    """Opens a new file for each day and appends records to it."""
 
     def __init__(self, stream_dir: Path):
         self.stream_dir = stream_dir
@@ -49,7 +49,7 @@ class JsonlWriter:
             self._fh = (self.stream_dir / f"{today}.jsonl").open("a", encoding="utf-8")
             self._date = today
         self._fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-        self._fh.flush()  # წამოღებისთანავე ჩაწეროს ფაილში, რომ არ დაიკარგოს მონაცემი პროცესის მოულოდნელი შეჩერებისას
+        self._fh.flush()  # write through immediately, so an abrupt stop loses nothing
     def close(self) -> None:
         if self._fh:
             self._fh.close()
@@ -58,31 +58,31 @@ class JsonlWriter:
 
 class Collector:
     def __init__(self):
-        # API client-ის ინიციალიზაცია
+        # Initialise the API client.
         self.client = TTCClient.from_env()
         tracked = json.loads(config.TRACKED_STOPS_FILE.read_text(encoding="utf-8"))
         self.stops: List[Dict[str, Any]] = tracked["stops"]
-        # ზოგადად უნდა იყოს "route_ids", მაგრამ თუ არ გვაქვს, მარშრუტის სახელი გამოვიყენოთ.
+        # Normally "route_ids"; if absent, fall back to the route names.
         self.route_ids: List[str] = tracked.get("route_ids") or tracked.get("routes", [])
         self.arrivals = JsonlWriter(config.DATA_DIR / "arrival-times")
         self.positions = JsonlWriter(config.DATA_DIR / "positions")
-        # არასავალდებულო Kafka — ცარიელი bootstrap-ზე no-op (მხოლოდ JSONL).
+        # Kafka is optional — a no-op when bootstrap is empty (JSONL only).
         self.kafka = KafkaSink(config.KAFKA_BOOTSTRAP)
         self._skip_positions: set = set()
-        # 500-იანი ერორი სერვერისაც შეიძლება იყოს და ვალიდური მარშრუტის არარსებობაც. ტყუილად რომ არ გავაგზავნოთ
-        # რექუესთი, ასეთი მარშრუტი ერთჯერადად გამოიტოვება, მაგრამ ვცდილობთ პერიოდულად მაინც დავუბრუნდეთ,
-        # რომ თუ სერვერის პრობლემა იყო, მოგვიანებით მაინც მოვძებნოს.
+        # A 500 can mean a server fault or a route/direction that simply does not exist. To
+        # avoid pointless requests such a pair is skipped, but we come back to it periodically
+        # in case the fault was temporary.
         self._positions_cycles = 0
         self._running = True
         signal.signal(signal.SIGINT, self._stop)
         signal.signal(signal.SIGTERM, self._stop)
 
     def _stop(self, *_):
-        print("\nპროცესი ჩერდება...", flush=True)
+        print("\nstopping...", flush=True)
         self._running = False
 
     def poll_arrivals(self) -> int:
-        """გაჩერებებზე მოსალოდნელი ავტობუსების წამოღება, შესაბამის ერორებთან გამკლავება."""
+        """Fetch upcoming buses for the tracked stops, handling errors per stop."""
         ok = 0
         for stop in self.stops:
             sid = stop["id"]
@@ -103,20 +103,20 @@ class Collector:
         return ok
 
     def poll_positions(self) -> int:
-        """მარშრუტების პოზიციების წამოღება, შესაბამის ერორებთან გამკლავება."""
+        """Fetch vehicle positions per route, handling errors per route."""
         ok = 0
         self._positions_cycles += 1
-        # თავიდან ვცდილობთ ძველი გამოტოვებული პოზიციების გადამოწმებას
+        # Periodically retry the pairs that were skipped earlier.
         if (config.POSITIONS_SKIP_RETRY_CYCLES
                 and self._positions_cycles % config.POSITIONS_SKIP_RETRY_CYCLES == 0
                 and self._skip_positions):
-            print(f"  მიმდინარეობს ~ {len(self._skip_positions)} გამოტოვებული პოზიციების თავიდან ცდა", flush=True)
+            print(f"  retrying ~{len(self._skip_positions)} skipped position pairs", flush=True)
             self._skip_positions.clear()
         directions = (True, False) if config.POSITIONS_BOTH_DIRECTIONS else (True,)
         for route_id in self.route_ids:
             for forward in directions:
                 if (route_id, forward) in self._skip_positions:
-                    continue  # თუ ისეთი წყვილია რომელზეც ვიცით რომ არ იმუშავებს, გამოვტოვოთ
+                    continue  # a pair we already know fails — skip it
                 try:
                     payload = self.client.positions(route_id, forward=forward)
                     record = {
@@ -128,13 +128,13 @@ class Collector:
                     ok += 1
                 except requests.exceptions.HTTPError as e:
                     if e.response is not None and e.response.status_code == 500:
-                        # ჩავინიშნოთ წყვილები რომლებიც დაერორდა 500-ით
+                        # Record the pairs that failed with a 500.
                         self._skip_positions.add((route_id, forward))
                         print(f"  ~ positions route {route_id} fwd={forward}: no pattern (500), skipping henceforth", flush=True)
                     else:
                         print(f"  ! positions route {route_id} fwd={forward}: {e}", flush=True)
                 except Exception as e:
-                    # ჩავინიშოთ წყვილები რომლებიც დაერორდა ნებისმიერი ერორით
+                    # Record pairs that failed with any other error.
                     print(f"  ! positions route {route_id} fwd={forward}: {e}", flush=True)
                 if not self._running:
                     return ok
@@ -142,7 +142,7 @@ class Collector:
         return ok
 
     def run(self) -> None:
-        """მთავარი ციკლი, რომელიც პერიოდულად იძახებს მონაცემების წამოღების ფუნქციებს და ინახავს მათ ფაილებში."""
+        """Main loop: periodically call the fetchers and write what they return to file."""
         print(f"Collector started: {len(self.stops)} stops, {len(self.route_ids)} routes.", flush=True)
         print(f"  arrival interval={config.POLL_INTERVAL_SECONDS}s  "
               f"positions interval={config.POSITIONS_POLL_INTERVAL_SECONDS}s  "
@@ -159,16 +159,16 @@ class Collector:
                 n_pos = self.poll_positions()
                 next_positions = time.monotonic() + config.POSITIONS_POLL_INTERVAL_SECONDS
 
-            # თითოეული ინტერვალი მკაცრად მოიცავს 30 წამს, მაგრამ თუ რომელიმე ფუნქციამ გაიწელა,
-            # შემდეგი ციკლი არ დაიწყება მანამ, სანამ მიმდინარე ციკლი არ დასრულდება.
-            # ეს იცავს API-ს გადატვირთვისგან, რაც შეიძლება მოხდეს ციკლების ერთმანეთთან დამთხვევის შემთხვევაში.
-            elapsed = time.monotonic() - cycle_start # მოცემული ციკლის მუშაობას რამდენი ხანი დასჭირდა
+            # Each interval is nominally 30s, but if a fetch overran, the next cycle does not
+            # start until the current one has finished. That protects the API from overlapping
+            # cycles piling requests on top of each other.
+            elapsed = time.monotonic() - cycle_start  # how long this cycle took
             print(f"[{utc_now_iso()}] arrivals={n_arr} positions={n_pos} "
                   f"skip={len(self._skip_positions)} cycle={elapsed:.1f}s", flush=True)
 
-            sleep_for = config.POLL_INTERVAL_SECONDS - elapsed # რამდენი ხანია "დარჩენილი" ამ ციკლში
+            sleep_for = config.POLL_INTERVAL_SECONDS - elapsed  # time "left" in this cycle
             while sleep_for > 0 and self._running:
-                # sleep ეშვება 1 წამზე ნაკლები ინტერვალებით, რომ უფრო სწრაფად რეაგირებდეს პროცესის შეჩერებაზე
+                # Sleep in sub-second slices, so a stop signal is noticed quickly.
                 time.sleep(min(sleep_for, 1.0))
                 sleep_for -= 1.0
 

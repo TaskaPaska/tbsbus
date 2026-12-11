@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
-// რჩეული გაჩერებები — მხოლოდ ბრაუზერში (localStorage). სერვერზე ანგარიშები არ გვაქვს და
-// პირადი აპისთვის არც სჭირდება; ეს იმასაც ნიშნავს, რომ სია მოწყობილობებს შორის არ სინქრონდება.
+// Favourite stops — browser-only (localStorage). There are no server-side accounts, and a
+// personal app needs none; it also means the list does not sync between devices.
 const STORAGE_KEY = 'tbsbus.favorites';
 
 @Injectable({ providedIn: 'root' })
@@ -15,13 +15,13 @@ export class FavoritesService {
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
     } catch {
-      return [];   // გაფუჭებული ჩანაწერი ან გამორთული storage — ცარიელი სია სჯობს ავარიას
+      return [];   // a corrupt entry or disabled storage — an empty list beats a crash
     }
   }
 
   private persist(next: string[]): void {
     this.ids.set(next);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* არ არის კრიტიკული */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* not critical */ }
   }
 
   has(id: string): boolean {

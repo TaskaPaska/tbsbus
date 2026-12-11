@@ -1,13 +1,14 @@
-"""Kafka -> PostgreSQL consumer — ფაზა 2.
+"""Kafka -> PostgreSQL consumer — phase 2.
 
-ttc.arrivals / ttc.positions topic-ებიდან კითხულობს collector-ის ჩანაწერებს და Postgres-ში
-წერს (append-only). იყენებს services/processing/db.py-ის row-builder-ებს — იგივე unroll-ლოგიკა,
-რასაც batch loader (კოდის დუბლირების გარეშე).
+Reads the collector's records from the ttc.arrivals / ttc.positions topics and writes them
+to Postgres (append-only). It reuses the row builders in services/processing/db.py, so the
+unrolling logic is shared with the batch loader rather than duplicated.
 
-At-least-once: ჯერ DB-ში ჩაიწერება batch, მერე commit-დება offset-ები. ავარიაზე ბოლო batch
-შეიძლება გამეორდეს — append-only ანალიტიკურ ცხრილზე ეს მისაღებია (იშვიათი დუბლიკატი).
+At-least-once: the batch is written to the DB first, then the offsets are committed. On a
+crash the last batch may repeat — acceptable for an append-only analytical table (a rare
+duplicate row).
 
-გაშვება:  KAFKA_BOOTSTRAP=localhost:9092 POSTGRES_HOST=localhost python consumer.py
+Run:  KAFKA_BOOTSTRAP=localhost:9092 POSTGRES_HOST=localhost python consumer.py
 """
 import json
 import os
@@ -16,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-# services/processing/db.py-ის ხელახლა გამოყენება (dev-ში path-ით; Docker-ში ერთად კოპირდება).
+# Reuse services/processing/db.py (via path in dev; copied together in Docker).
 _PROCESSING = Path(__file__).resolve().parents[1] / "processing"
 sys.path.insert(0, str(_PROCESSING))
 import db  # noqa: E402
@@ -28,34 +29,34 @@ BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")
 TOPIC_ARRIVALS = os.getenv("KAFKA_TOPIC_ARRIVALS", "ttc.arrivals")
 TOPIC_POSITIONS = os.getenv("KAFKA_TOPIC_POSITIONS", "ttc.positions")
 GROUP = os.getenv("KAFKA_GROUP", "ttc-ingest")
-BATCH = int(os.getenv("INGEST_BATCH", "500"))           # flush ამდენი message-ის შემდეგ
-FLUSH_SECONDS = float(os.getenv("INGEST_FLUSH_SECONDS", "5"))  # ან ამდენი წამის შემდეგ
+BATCH = int(os.getenv("INGEST_BATCH", "500"))           # flush after this many messages
+FLUSH_SECONDS = float(os.getenv("INGEST_FLUSH_SECONDS", "5"))  # or after this many seconds
 
 _running = True
 
 
 def _stop(*_):
     global _running
-    print("\nconsumer ჩერდება...", flush=True)
+    print("\nconsumer stopping...", flush=True)
     _running = False
 
 
 def connect_consumer() -> KafkaConsumer:
-    """broker-ის მოლოდინი — compose-ში consumer collector-ზე ადრე შეიძლება აიწყოს."""
+    """Wait for the broker — in compose the consumer can start before the collector."""
     for attempt in range(1, 31):
         try:
             return KafkaConsumer(
                 TOPIC_ARRIVALS, TOPIC_POSITIONS,
                 bootstrap_servers=[b.strip() for b in BOOTSTRAP.split(",")],
                 group_id=GROUP,
-                enable_auto_commit=False,             # offset-ს ხელით ვაკომიტებთ DB-ჩაწერის შემდეგ
+                enable_auto_commit=False,             # offsets are committed by hand after the DB write
                 auto_offset_reset="earliest",
                 value_deserializer=lambda b: json.loads(b.decode("utf-8")),
             )
         except NoBrokersAvailable:
-            print(f"  broker ჯერ მიუწვდომელია ({attempt}/30), ვცდი...", flush=True)
+            print(f"  broker not reachable yet ({attempt}/30), retrying...", flush=True)
             time.sleep(2)
-    sys.exit(f"Kafka broker {BOOTSTRAP} მიუწვდომელია.")
+    sys.exit(f"Kafka broker {BOOTSTRAP} is unreachable.")
 
 
 def main():
@@ -63,7 +64,7 @@ def main():
     signal.signal(signal.SIGTERM, _stop)
 
     conn = db.connect()
-    db.init_schema(conn)  # იდემპოტენტური
+    db.init_schema(conn)  # idempotent
     consumer = connect_consumer()
     print(f"ingest started: {BOOTSTRAP} topics=[{TOPIC_ARRIVALS}, {TOPIC_POSITIONS}] group={GROUP}", flush=True)
 
@@ -77,7 +78,7 @@ def main():
             total_arr += db.insert_arrival_rows(conn, arr_buf); arr_buf.clear()
         if pos_buf:
             total_pos += db.insert_position_rows(conn, pos_buf); pos_buf.clear()
-        consumer.commit()  # offset commit მხოლოდ წარმატებული DB-ჩაწერის შემდეგ
+        consumer.commit()  # commit offsets only after a successful DB write
         last_flush = time.monotonic()
 
     while _running:
@@ -93,7 +94,7 @@ def main():
             flush()
             print(f"  flushed -> snapshots={total_arr:,} positions={total_pos:,}", flush=True)
 
-    flush()  # ბოლო ნაშთი
+    flush()  # the final remainder
     consumer.close()
     print(f"Stopped. snapshots={total_arr:,} positions={total_pos:,}", flush=True)
 

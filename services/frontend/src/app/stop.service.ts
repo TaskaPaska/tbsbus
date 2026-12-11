@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Stop, PredictResponse } from './models';
 
-// HTTP ლოგიკა ერთ ადგილას — relative path-ები dev-ში proxy.conf.json-ით Flask-ზე გადადის.
+// HTTP logic in one place — relative paths reach Flask in dev via proxy.conf.json.
 @Injectable({ providedIn: 'root' })
 export class StopService {
   constructor(private http: HttpClient) {}
@@ -17,7 +17,7 @@ export class StopService {
   }
 }
 
-// ორ კოორდინატს შორის მანძილი მეტრებში (Haversine) — „ჩემთან ახლოს" გაჩერებისთვის.
+// Distance in metres between two coordinates (Haversine) — for the "near me" stop.
 export function distanceMeters(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const R = 6371000;
   const toRad = (d: number) => (d * Math.PI) / 180;

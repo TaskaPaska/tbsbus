@@ -1,16 +1,16 @@
-"""სასწავლო მონაცემების მომზადება — ფაზა 2 (feature engineering).
+"""Training-data preparation — phase 2 (feature engineering).
 
-დაუმუშავებელ snapshot-ებს აქცევს ML-ის სასწავლო სტრიქონებად. იყენებს იმავე lane/approach
-ლოგიკას, რასაც detect_arrivals.py — თითო მიახლოებისთვის ვიცით ნამდვილი მოსვლის დრო (arrival_ts),
-ამიტომ ამ მიახლოების თითოეული ჩანაწერი ხდება ერთი სასწავლო სტრიქონი:
+Turns raw snapshots into ML training rows. It reuses the same lane/approach logic as
+detect_arrivals.py: for each approach we know the true arrival time (arrival_ts), so every
+reading in that approach becomes one training row:
 
-    features = (realtimeArrivalMinutes, scheduledArrivalMinutes, საათი, კვირის დღე, მარშრუტი, გაჩერება)
-    label    = ნამდვილი დარჩენილი წუთები მოსვლამდე = arrival_ts - reading_ts
+    features = (realtimeArrivalMinutes, scheduledArrivalMinutes, hour, day of week, route, stop)
+    label    = true minutes remaining until arrival = arrival_ts - reading_ts
 
-ასევე ვინახავთ ორ baseline-ს პირდაპირ სვეტებად: `rt_min` (ოპერატორის საკუთარი პროგნოზი) და
-`sched_min` (განრიგისეული). მოდელმა MAE-ში ორივეს უნდა აჯობოს (სამიზნე < 3 წთ).
+Both baselines are also kept as plain columns: `rt_min` (the operator's own prediction) and
+`sched_min` (the timetable). The model must beat both on MAE (target < 3 min).
 
-გამოყენება:
+Usage:
     python build_features.py data/raw/arrival-times/*.jsonl -o data/processed/training.csv
 """
 import argparse
@@ -22,31 +22,31 @@ from pathlib import Path
 from detect_arrivals import read_lanes, iter_approaches, lanes_from_arrivals
 from positions_features import load_positions_index, load_route_map, load_stop_coords, vehicle_features
 
-# საქართველო მუდმივად UTC+4-ია (DST არ აქვს); საათი/დღე ლოკალურ დროში გვინდა feature-ებისთვის.
+# Georgia is permanently UTC+4 (no DST); hour/day-of-week features want local time.
 TBILISI_UTC_OFFSET_H = 4
-# მოსვლამდე ამაზე შორს ჩანაწერებს ვტოვებთ — შორი პროგნოზი ხმაურია და სასწავლოდ ნაკლებად სასარგებლო.
+# Readings further out than this are dropped — a distant prediction is noise and teaches little.
 MAX_LABEL_MIN = 60
-# rt_min მთელ წუთებშია, poll კი 30წ-ში ერთხელაა — მეზობელ ჩანაწერებს შორის სხვაობა თითქმის ყოველთვის
-# 0-ია (კვანტიზაციის ხმაური). ტრენდისთვის ~2წთ-იან ფანჯარაში შედარებას ვიყენებთ, რომ რეალური
-# აჩქარება/შენელება/საცობი დავიჭიროთ და არა API-ის დამრგვალება.
+# rt_min is whole minutes while polling is every 30s, so the difference between neighbouring
+# readings is almost always 0 (quantisation noise). For the trend we compare across a ~2 min
+# window instead, to catch real acceleration/slowdown/congestion rather than API rounding.
 TREND_WINDOW_S = 120
 
 
 def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None):
-    """positions_idx/stop_coords არასავალდებულოა (Phase-1 zero-setup) — თუ ორივე არაა გადმოცემული,
-    veh_* სვეტები ცარიელი (NaN) გამოვა და მოდელი მათზე უბრალოდ იმპუტაციით/NaN-ის მხარდაჭერით იმუშავებს.
-    route_map (route_id -> shortName) არასავალდებულოა კიდევ უფრო — გარეშე candidate-ების
-    route-ით ფილტრვა არ ხდება (იხ. positions_features.py-ის შენიშვნა).
+    """positions_idx/stop_coords are optional (phase-1 zero setup). With neither passed, the
+    veh_* columns come out empty (NaN) and the model simply handles them by imputation or
+    native NaN support. route_map (route_id -> shortName) is more optional still: without it,
+    candidates are not filtered by route (see the note in positions_features.py).
     """
     rows = []
     for (stop_id, route, pattern), lane in lanes.items():
         stop_coord = stop_coords.get(stop_id) if stop_coords else None
         for approach, arrival_ts in iter_approaches(lane["readings"]):
-            # ტრენდი ითვლება უკუთვლის სრულ მიმდევრობაზე, მიუხედავად იმისა, ბოლოს ჩანაწერი filter-ს
-            # გაივლის თუ არა — თორემ ტრენდი "ხტება" გამოტოვებულ წერტილებზე.
+            # The trend is computed over the full countdown sequence regardless of whether the
+            # final reading passes the filter — otherwise the trend "jumps" across dropped points.
             prev_ts, prev_rt = None, None
-            history = []          # [(ts, rt_min), ...] მიმდინარე approach-ის ამ წამამდე
-            last_change_ts = None  # ბოლო ჯერზე rt_min როდის შეიცვალა
+            history = []          # [(ts, rt_min), ...] for this approach up to this moment
+            last_change_ts = None  # when rt_min last changed
             for ts, rt_min, sched_min in approach:
                 dt_since_prev_s = None
                 rt_delta_min = None
@@ -59,8 +59,8 @@ def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None
                     last_change_ts = ts
                 stall_s = (ts - last_change_ts).total_seconds()
 
-                # ~2წთ-ის წინანდელი ყველაზე ახლო ჩანაწერი (windowed rate რეალურ აჩქარებას/საცობს
-                # ასახავს, ცალკეულ 30წ-იან ნაბიჯებს შორის კვანტიზაციის ხმაურის მაგივრად).
+                # The closest reading from ~2 min ago (a windowed rate reflects real
+                # acceleration/congestion instead of quantisation noise between 30s steps).
                 rt_rate = None
                 ref = None
                 for h_ts, h_rt in history:
@@ -72,14 +72,14 @@ def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None
                     ref_ts, ref_rt = ref
                     span_s = (ts - ref_ts).total_seconds()
                     if span_s > 0:
-                        # >1 = countdown ეცემა რეალურ დროზე სწრაფად (ჩქარობს), <1 = ნელა/ჩერდება (საცობი).
+                        # >1 = countdown falling faster than real time (speeding up), <1 = slow/stalled (congestion).
                         rt_rate = (ref_rt - rt_min) / (span_s / 60.0)
                 history.append((ts, rt_min))
                 prev_ts, prev_rt = ts, rt_min
 
                 label_min = (arrival_ts - ts).total_seconds() / 60.0
                 if label_min < 0 or label_min > MAX_LABEL_MIN:
-                    continue  # მოსვლის შემდგომი/ძალიან შორი ჩანაწერი
+                    continue  # a reading after arrival, or too far out
                 local = ts + timedelta(hours=TBILISI_UTC_OFFSET_H)
                 veh_dist_m = veh_pos_age_s = None
                 veh_candidates = 0
@@ -90,11 +90,11 @@ def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None
                     "stop_id": stop_id,
                     "route": route,
                     "pattern": pattern,
-                    "ts": ts.isoformat(),       # დროის მიხედვით train/test გაყოფისთვის
+                    "ts": ts.isoformat(),       # for splitting train/test by time
                     "hour": local.hour,
-                    "dow": local.weekday(),     # 0=ორშაბათი
-                    "rt_min": rt_min,           # baseline 1: ოპერატორის პროგნოზი
-                    "sched_min": sched_min,     # baseline 2: განრიგი
+                    "dow": local.weekday(),     # 0 = Monday
+                    "rt_min": rt_min,           # baseline 1: the operator's prediction
+                    "sched_min": sched_min,     # baseline 2: the timetable
                     "dt_since_prev_s": dt_since_prev_s,
                     "rt_delta_min": rt_delta_min,
                     "rt_rate": rt_rate,
@@ -109,7 +109,7 @@ def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None
 
 
 def build(paths, positions_idx=None, stop_coords=None, route_map=None):
-    """JSONL-დან სასწავლო სტრიქონები (backward-compatible wrapper)."""
+    """Training rows from JSONL (backward-compatible wrapper)."""
     return build_from_lanes(read_lanes(paths), positions_idx, stop_coords, route_map)
 
 
@@ -117,20 +117,20 @@ def main():
     ap = argparse.ArgumentParser(description="Build ML training rows from raw arrival-times snapshots.")
     ap.add_argument("inputs", nargs="*", type=Path, help="raw arrival-times .jsonl file(s) (--source jsonl)")
     ap.add_argument("--source", choices=["jsonl", "db"], default="jsonl",
-                    help="საიდან წავიკითხოთ snapshot-ები (default: jsonl)")
+                    help="where to read snapshots from (default: jsonl)")
     ap.add_argument("-o", "--output", type=Path, required=True, help="training CSV output path")
     ap.add_argument("--positions", nargs="*", type=Path, default=[],
-                    help="raw/positions/*.jsonl — თუ გადმოცემულია, veh_dist_m/veh_pos_age_s/veh_candidates "
-                         "დაემატება (მოითხოვს --stops-საც)")
+                    help="raw/positions/*.jsonl — when given, adds veh_dist_m/veh_pos_age_s/"
+                         "veh_candidates (requires --stops too)")
     ap.add_argument("--stops", type=Path,
-                    help="tracked_stops.json (ან all_stops.json) — გაჩერებების lat/lon --positions-join-სთვის")
+                    help="tracked_stops.json (or all_stops.json) — stop lat/lon for the --positions join")
     ap.add_argument("--route-map", type=Path,
-                    help="route_map.json (fetch_route_map.py-დან) — route_id -> shortName, "
-                         "positions candidate-ების route-ით გასაფილტრად (არასავალდებულო)")
+                    help="route_map.json (from fetch_route_map.py) — route_id -> shortName, to filter "
+                         "position candidates by route (optional)")
     args = ap.parse_args()
 
     if bool(args.positions) != bool(args.stops):
-        ap.error("--positions და --stops ერთად გამოიყენება (ორივე ან არცერთი)")
+        ap.error("--positions and --stops are used together (both or neither)")
     positions_idx = load_positions_index(args.positions) if args.positions else None
     stop_coords = load_stop_coords(args.stops) if args.stops else None
     route_map = load_route_map(args.route_map) if args.route_map else None
@@ -141,7 +141,7 @@ def main():
                                  positions_idx, stop_coords, route_map)
     else:
         if not args.inputs:
-            ap.error("--source jsonl მოითხოვს მინიმუმ ერთ შემავალ ფაილს")
+            ap.error("--source jsonl requires at least one input file")
         rows = build(args.inputs, positions_idx, stop_coords, route_map)
     if not rows:
         sys.exit("No training rows produced.")
@@ -152,7 +152,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    # მოკლე შეჯამება + baseline MAE-ები, რომ ბენჩმარკი მაშინვე გვქონდეს.
+    # A short summary plus the baseline MAEs, so the benchmark is visible immediately.
     n = len(rows)
     mae_rt = sum(abs(r["rt_min"] - r["label_min"]) for r in rows) / n
     sched = [r for r in rows if r["sched_min"] is not None]

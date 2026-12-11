@@ -1,16 +1,16 @@
--- PostgreSQL + PostGIS სქემა — ფაზა 2 ETL-ის სამიზნე საცავი.
+-- PostgreSQL + PostGIS schema — the target store for phase 2 ETL.
 --
--- დიზაინი: JSONL რჩება დაუმუშავებელ (raw), ხელახლა-გაშვებად ლოგად; ეს ბაზა არის
--- *queryable* საცავი, რომელშიც load_to_db.py ანაწილებს (unroll) payload-ებს ტიპიზებულ
--- სვეტებად. detect_arrivals / build_features კითხულობს აქედან (ან პირდაპირ JSONL-დან).
+-- Design: JSONL stays the raw, re-runnable log; this database is the *queryable* store that
+-- load_to_db.py unrolls those payloads into, as typed columns. detect_arrivals and
+-- build_features read from here (or straight from the JSONL).
 --
--- src_date თითო ჩანაწერზე = წყარო-ფაილის დღე → ჩატვირთვა იდემპოტენტურია (იხ. load_to_db.py:
--- ხელახლა ჩატვირთვისას ჯერ იშლება იმ დღის სტრიქონები, მერე ჩაიწერება ხელახლა).
+-- src_date on each row = the day of the source file, which makes loading idempotent (see
+-- load_to_db.py: a reload deletes that day's rows first, then writes them again).
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 
--- 1) გაჩერებების განზომილება (dimension). წყარო: collector/tracked_stops.json.
---    geom — PostGIS წერტილი (geography, WGS84) — distance/რუკის გეო-მოთხოვნებისთვის.
+-- 1) The stop dimension. Source: collector/tracked_stops.json.
+--    geom — a PostGIS point (geography, WGS84) — for distance and map queries.
 CREATE TABLE IF NOT EXISTS stop (
     id           text PRIMARY KEY,
     name         text,
@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS stop (
     geom         geography(Point, 4326)
 );
 
--- 2) ჩასვლის დროების snapshot — payload-ის ცალკეული ელემენტი (თითო მოსალოდნელი ავტობუსი
---    თითო poll-ში). ეს არის ML-ის სასწავლო მონაცემის ნედლი წყარო.
+-- 2) Arrival-time snapshots — one element of the payload (one upcoming bus in one poll).
+--    This is the raw source of the ML training data.
 CREATE TABLE IF NOT EXISTS arrival_snapshot (
     id           bigserial PRIMARY KEY,
     ts           timestamptz NOT NULL,
@@ -29,17 +29,17 @@ CREATE TABLE IF NOT EXISTS arrival_snapshot (
     stop_id      text        NOT NULL,
     route        text        NOT NULL,   -- shortName
     headsign     text,
-    pattern      text        NOT NULL,   -- patternSuffix (მიმართულება), "" თუ არ აქვს
+    pattern      text        NOT NULL,   -- patternSuffix (direction), "" when absent
     vehicle_mode text,
     realtime     boolean     NOT NULL,
-    rt_min       integer,                -- realtimeArrivalMinutes (ოპერატორის პროგნოზი)
-    sched_min    integer                 -- scheduledArrivalMinutes (განრიგი)
+    rt_min       integer,                -- realtimeArrivalMinutes (the operator's prediction)
+    sched_min    integer                 -- scheduledArrivalMinutes (the timetable)
 );
--- lane-ის სკანი (stop, route, pattern დროის მიხედვით) — arrival detection-ის მთავარი მოთხოვნა.
+-- Lane scan (stop, route, pattern ordered by time) — the main query behind arrival detection.
 CREATE INDEX IF NOT EXISTS ix_snap_lane ON arrival_snapshot (stop_id, route, pattern, ts);
 CREATE INDEX IF NOT EXISTS ix_snap_date ON arrival_snapshot (src_date);
 
--- 3) ავტობუსების პოზიციები — locations endpoint-ის payload, unrolled. geom — PostGIS წერტილი.
+-- 3) Vehicle positions — the locations endpoint payload, unrolled. geom is a PostGIS point.
 CREATE TABLE IF NOT EXISTS vehicle_position (
     id           bigserial PRIMARY KEY,
     ts           timestamptz NOT NULL,
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS vehicle_position (
 );
 CREATE INDEX IF NOT EXISTS ix_pos_route ON vehicle_position (route_id, ts);
 
--- 4) დაფიქსირებული მოსვლები — detect_arrivals.py-ის შედეგი (ML ლეიბლების წყარო/აუდიტი).
+-- 4) Detected arrivals — the output of detect_arrivals.py (source/audit trail for ML labels).
 CREATE TABLE IF NOT EXISTS arrival_event (
     id               bigserial PRIMARY KEY,
     stop_id          text NOT NULL,

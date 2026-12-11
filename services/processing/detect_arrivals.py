@@ -1,18 +1,18 @@
-"""მოსვლის დაფიქსირება, ფაზა 2, ETL-ი.
+"""Arrival detection — phase 2 ETL.
 
-collector-ს მოაქვს თითოეული გაჩერებისთვის ჩასვლის დროები ყოველ 30 წამში.
-თითოეყლუი snapshot-ი მომავალ ავტობუსებს აჩვენებს მოსვლის დროის *მინიმალურ* დარჩენილი წუთებს,
-ანუ უკანთვლა/countdown-ი ხდება ``realtimeArrivalMinutes``-ის საშუალებით. როდესაც ავტობუსი მიაღწევს გაჩერებას,
-countdown-ი 0-მდე მიდის და შემდეგ ავტობუსი აღარ ჩანს snapshot-ებში.
+The collector fetches arrival times for every stop every 30 seconds. Each snapshot reports
+the *minimum* remaining minutes for each upcoming bus, so ``realtimeArrivalMinutes`` acts as
+a countdown. When a bus reaches the stop the countdown runs down to 0 and the bus then
+disappears from later snapshots.
 
     09:00  route 305  pat 0:01  rt=4
     09:01  route 305  pat 0:01  rt=3
     09:02  route 305  pat 0:01  rt=1
     09:03  route 305  pat 0:01  rt=0
-    09:04  (აღარაა)                        <- ავტობუსი მივიდა დაახლ. 09:03-09:04 დროის დიაპაზონში.
+    09:04  (gone)                        <- the bus arrived at roughly 09:03-09:04.
 
-ვაკვირდებით თითოეულ უკუთვლას, როდესაც ავტობუსი მიაღწევს გაჩერებას, ანუ 0-მდე დავა მაჩვენებელი,
-ვინახავთ "მოსვლის" (arrival) ჩანაწერს.
+We watch each countdown, and when a bus reaches the stop — the figure having fallen to 0 —
+we record an "arrival".
 """
 import argparse
 import json
@@ -24,16 +24,16 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from jsonl_io import iter_records
 
-# თუ უკუთვლა გაიზარდა 3+ წუთით, მაშინ ვთვლით, რომ უკვე სხვა ავტობუსზეა საუბარი და თვლა უკვე სხვა ავტობუსისაა.
+# If the countdown jumps up by 3+ minutes, this is a different bus and a new count.
 RESET_JUMP_MIN = 3
-# თუ ერთი მარშრუტის უკუთვლებს შორის 3+ წუთი გავიდა, მაშინ ვთვლით, რომ ავტობუსი უკვე გაჩერებიდან წავიდა და თვლა უკვე სხვა ავტობუსისაა.
+# If 3+ minutes pass between readings on one route, the bus has left the stop and this is a new count.
 MAX_GAP_SECONDS = 180
-# თუ ავტობუსი არ მივიდა 2 წუთში, მაშინ ვთვლით, რომ ეს ავტობუსი ვერ მოვიდა და არ ვქმნით arrival ჩანაწერს.
+# If the bus has not arrived within 2 minutes, treat it as never having come and record no arrival.
 ARRIVAL_MAX_REMAINING_MIN = 2
-# თუ უკუთვლა იკლებს იმაზე უფრო სწრაფად, ვიდრე გასული დრო უშვებს (ფიზიკურად შეუძლებელია, მაგ. 24→0
-# ერთ ნაბიჯში), ესეც სხვა ავტობუსია ან API-ის ხარვეზი — ვწყვეტთ მიმდინარე მიახლოებას.
+# If the countdown falls faster than elapsed time allows (physically impossible, e.g. 24->0 in
+# one step), that is another bus or an API glitch — end the current approach.
 MAX_DROP_TOLERANCE_MIN = 2
-# ნამდვილ მოსვლას მინიმუმ ორი ჩანაწერი სჭირდება; ცალკეული 0 ხშირად API-ის ხარვეზია.
+# A real arrival needs at least two readings; a lone 0 is usually an API glitch.
 MIN_READINGS_FOR_ARRIVAL = 2
 
 Reading = Tuple[datetime, int, Optional[int]]  # (timestamp, realtime_minutes, scheduled_minutes)
@@ -44,10 +44,10 @@ def parse_ts(ts: str) -> datetime:
 
 
 def iter_jsonl_arrivals(paths: Iterable[Path]) -> Iterable[Dict[str, Any]]:
-    """დაუმუშავებელ JSONL-ს ნაკადად აქცევს ნორმალიზებულ realtime ჩანაწერებად.
+    """Stream raw JSONL as normalised realtime records.
 
-    ერთი ჩანაწერი = ერთი მოსალოდნელი ავტობუსი ერთ poll-ში. იგივე ფორმას აბრუნებს, რასაც
-    db.iter_db_arrivals — ასე lane-ების აგების ლოგიკა ერთი რჩება ორივე წყაროსთვის.
+    One record = one upcoming bus in one poll. Returns the same shape as db.iter_db_arrivals,
+    so the lane-building logic stays identical for both sources.
     """
     for rec in iter_records(paths, label="arrival-times"):
         stop_id = rec["stop_id"]
@@ -64,11 +64,11 @@ def iter_jsonl_arrivals(paths: Iterable[Path]) -> Iterable[Dict[str, Any]]:
 
 
 def lanes_from_arrivals(records: Iterable[Dict[str, Any]]) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
-    """ნორმალიზებულ ჩანაწერებს ვყრით lane-ებში (stop_id, route, pattern) მიხედვით.
+    """Group normalised records into lanes, keyed by (stop_id, route, pattern).
 
-    lane არის კონკრეტული გაჩერება + მარშრუტი + მიმართულება (patternSuffix). ანუ x მარშრუტს
-    y მიმართულებით z გაჩერებისთვის lane-ი (z, x, y). lane-ები ერთმანეთისგან დამოუკიდებელია.
-    წყარო (JSONL თუ DB) აქ მნიშვნელობა აღარ აქვს — iter_approaches თავად დაალაგებს დროით.
+    A lane is one stop + route + direction (patternSuffix): route x heading y at stop z is
+    lane (z, x, y). Lanes are independent of each other. The source (JSONL or DB) no longer
+    matters here — iter_approaches sorts by time itself.
     """
     lanes: Dict[Tuple[str, str, str], Dict[str, Any]] = defaultdict(
         lambda: {"headsign": "", "readings": []}
@@ -83,22 +83,22 @@ def lanes_from_arrivals(records: Iterable[Dict[str, Any]]) -> Dict[Tuple[str, st
 
 
 def read_lanes(paths: Iterable[Path]) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
-    """JSONL-დან lane-ების აგება (backward-compatible wrapper)."""
+    """Build lanes from JSONL (backward-compatible wrapper)."""
     return lanes_from_arrivals(iter_jsonl_arrivals(paths))
 
 
 def iter_approaches(readings: List[Reading]):
-    """თითო lane-ის უკუთვლებს ჭრის ცალკეულ მიახლოებებად და აბრუნებს მხოლოდ ვალიდურ
-    მოსვლებს, წყვილად (approach_readings, arrival_ts). საერთო ლოგიკაა arrival detection-ისა
-    და feature engineering-ისთვის, რომ ორივემ ერთნაირად დაჭრას მონაცემები.
+    """Cut each lane's countdowns into separate approaches and return only valid arrivals,
+    as (approach_readings, arrival_ts) pairs. Shared by arrival detection and feature
+    engineering, so both cut the data the same way.
     """
     readings.sort(key=lambda r: r[0])
 
     def arrival_of(approach: List[Reading]) -> Optional[datetime]:
         if len(approach) < MIN_READINGS_FOR_ARRIVAL:
-            return None  # ერთჯერადი ჩანაწერი — სავარაუდოდ ხარვეზი.
+            return None  # a single reading — most likely a glitch.
         if min(r[1] for r in approach) > ARRIVAL_MAX_REMAINING_MIN:
-            return None  # ვერ მიუახლოვდა 0-ს — მოსვლად არ ჩაითვლება.
+            return None  # never got close to 0 — not counted as an arrival.
         last_ts, last_min, _ = approach[-1]
         return last_ts + timedelta(minutes=last_min)
 
@@ -109,7 +109,7 @@ def iter_approaches(readings: List[Reading]):
             ts, minutes, _ = r
             pts, pmin, _ = prev
             gap = (ts - pts).total_seconds()
-            # ფიზიკურად შეუძლებელი ვარდნა: უკუთვლა გასულ დროზე მეტად დაიკლებს.
+            # Physically impossible drop: the countdown fell by more than the time elapsed.
             impossible_drop = (pmin - minutes) > gap / 60.0 + MAX_DROP_TOLERANCE_MIN
             if gap > MAX_GAP_SECONDS or minutes > pmin + RESET_JUMP_MIN or impossible_drop:
                 arr = arrival_of(approach)
@@ -124,7 +124,7 @@ def iter_approaches(readings: List[Reading]):
 
 
 def segment_arrivals(readings: List[Reading]) -> List[Dict[str, Any]]:
-    """თითოეული lane-ის უკუთვლების სერიას ვამოწმებთ და ვქმნით მოსვლის (arrival) ჩანაწერებს."""
+    """Walk each lane's run of countdowns and emit arrival records."""
     arrivals: List[Dict[str, Any]] = []
     for approach, arrival_ts in iter_approaches(readings):
         _, _, last_sched = approach[-1]
@@ -155,7 +155,7 @@ def detect_from_lanes(lanes: Dict[Tuple[str, str, str], Dict[str, Any]]) -> List
 
 
 def detect(paths: List[Path]) -> List[Dict[str, Any]]:
-    """JSONL-დან მოსვლების დაფიქსირება (backward-compatible wrapper)."""
+    """Detect arrivals from JSONL (backward-compatible wrapper)."""
     return detect_from_lanes(read_lanes(paths))
 
 
@@ -163,9 +163,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Detect bus arrivals from raw arrival-times snapshots.")
     ap.add_argument("inputs", nargs="*", type=Path, help="raw arrival-times .jsonl file(s) (--source jsonl)")
     ap.add_argument("--source", choices=["jsonl", "db"], default="jsonl",
-                    help="საიდან წავიკითხოთ snapshot-ები (default: jsonl)")
+                    help="where to read snapshots from (default: jsonl)")
     ap.add_argument("-o", "--output", type=Path, help="write arrivals JSONL here (default: stdout summary only)")
-    ap.add_argument("--to-db", action="store_true", help="შედეგი ჩაიწეროს arrival_event ცხრილში")
+    ap.add_argument("--to-db", action="store_true", help="write the result to the arrival_event table")
     args = ap.parse_args()
 
     if args.source == "db":
@@ -174,7 +174,7 @@ def main() -> None:
         arrivals = detect_from_lanes(lanes_from_arrivals(db.iter_db_arrivals(conn)))
     else:
         if not args.inputs:
-            ap.error("--source jsonl მოითხოვს მინიმუმ ერთ შემავალ ფაილს")
+            ap.error("--source jsonl requires at least one input file")
         arrivals = detect(args.inputs)
 
     if args.to_db:

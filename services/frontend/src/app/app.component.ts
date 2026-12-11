@@ -11,11 +11,11 @@ import { Stop } from './models';
 
 type Tab = 'nearby' | 'fav';
 
-// სიაში ერთდროულად რამდენ ბარათს ვხატავთ. ქალაქში 2,710 გაჩერებაა — ყველას ჩვენება
-// უაზროდ ანელებს UI-ს, განსაკუთრებით ტელეფონზე.
+// How many cards to render in the list at once. The city has 2,710 stops — showing them all
+// slows the UI for no reason, especially on a phone.
 const MAX_CARDS = 30;
-// რამდენ გაჩერებას ვთხოვთ პროგნოზს ავტომატურად. თითო მოთხოვნა ცოცხალი TTC-ის call-ია,
-// ამიტომ მხოლოდ სიის თავს ვტვირთავთ (დანარჩენი — არჩევისას).
+// How many stops we request predictions for automatically. Each request is a live TTC call,
+// so only the head of the list is loaded (the rest on selection).
 const PREFETCH = 4;
 const REFRESH_MS = 30_000;
 
@@ -57,7 +57,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.tick();
     this.timer = window.setInterval(() => {
       this.tick();
-      // არჩეული გაჩერება ცოცხალი უნდა იყოს; დანარჩენს ქეში უვადოდ არ ანახლებს.
+      // The selected stop must be live; the cache does not refresh the others indefinitely.
       if (this.selected) { this.store.request(this.selected.id, true); }
     }, REFRESH_MS);
   }
@@ -83,7 +83,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   onQuery(): void { this.refresh(); }
 
-  /** სიის გადათვლა — ფილტრი, დალაგება, და თავის რამდენიმე ბარათის პროგნოზის წინასწარ ჩატვირთვა. */
+  /** Recompute the list — filter, sort, and prefetch predictions for the first few cards. */
   refresh(): void {
     const q = this.query.trim().toLowerCase();
     let list = this.stops;
@@ -97,8 +97,8 @@ export class AppComponent implements OnInit, OnDestroy {
         (s.routes ?? []).some(r => r.toLowerCase().startsWith(q)));
     }
 
-    // მდებარეობა თუ ვიცით — უახლოესები წინ. ეს არის "ახლოს" ჩანართის მთელი აზრი; ადრე სია
-    // თავისი თავდაპირველი რიგით რჩებოდა და მხოლოდ ერთი გაჩერება ირჩეოდა.
+    // When the location is known, nearest first. That is the entire point of the "nearby" tab;
+    // previously the list kept its original order and only one stop was selected.
     if (this.userPos) {
       const { lat, lon } = this.userPos;
       list = [...list].sort((a, b) =>
@@ -163,14 +163,14 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       (err) => {
         this.locating = false;
-        // კონკრეტული მიზეზი — ადრე ყველა შეცდომა ერთ ზოგად ტექსტს აჩვენებდა და
-        // "უარყოფილი წვდომა" ვერ განირჩეოდა "ვერ დავადგინე"-სგან.
+        // The specific reason — previously every failure showed one generic message and
+        // "permission denied" could not be told apart from "could not determine".
         this.geoError =
           err.code === err.PERMISSION_DENIED ? t.geoDenied :
           err.code === err.TIMEOUT ? t.geoTimeout : t.geoUnavailable;
       },
-      // enableHighAccuracy=false უფრო სწრაფად და საიმედოდ პასუხობს დესკტოპზე (Wi-Fi/IP),
-      // 15წმ ლიმიტით და 1 წუთის ქეშირებული პოზიციის დაშვებით.
+      // enableHighAccuracy=false answers faster and more reliably on desktop (Wi-Fi/IP),
+      // with a 15s limit and a cached position up to a minute old accepted.
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
     );
   }

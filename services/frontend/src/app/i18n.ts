@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
-// ორენოვანი ტექსტები. ქართული ნაგულისხმევია (ადგილობრივი აპია), ინგლისური — არჩევითი,
-// არჩევანი localStorage-ში ინახება, რომ ყოველ გახსნაზე თავიდან არ ირჩეოდეს.
+// Bilingual text. Georgian is the default (this is a local app); English is opt-in, and the
+// choice is kept in localStorage so it is not re-picked on every visit.
 export type Lang = 'ka' | 'en';
 
 export interface Strings {
@@ -136,7 +136,7 @@ const STORAGE_KEY = 'tbsbus.lang';
 
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  // signal — შაბლონები ავტომატურად გადაიხატება ენის შეცვლისას.
+  // A signal — templates re-render automatically when the language changes.
   readonly lang = signal<Lang>(this.initial());
   readonly t = signal<Strings>(this.lang() === 'en' ? EN : KA);
 
@@ -144,9 +144,9 @@ export class I18nService {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === 'en' || saved === 'ka') { return saved; }
-    } catch { /* private mode / storage disabled — ნაგულისხმევზე ვრჩებით */ }
-    // ინგლისური არჩევითია: ნაგულისხმევად ყოველთვის ქართული ვრჩებით და ენა მხოლოდ მაშინ
-    // იცვლება, როცა მომხმარებელი თავად გადართავს (არჩევანი localStorage-ში რჩება).
+    } catch { /* private mode / storage disabled — fall back to the default */ }
+    // English is opt-in: we always default to Georgian and switch only when the user
+    // flips it themselves (the choice persists in localStorage).
     return 'ka';
   }
 
@@ -154,10 +154,10 @@ export class I18nService {
     this.lang.set(lang);
     this.t.set(lang === 'en' ? EN : KA);
     document.documentElement.lang = lang;
-    try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* არ არის კრიტიკული */ }
+    try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* not critical */ }
   }
 
-  /** მანძილის ჩვენება — 950 მ, 1.2 კმ. */
+  /** Distance for display — 950 m, 1.2 km. Units come from the active language. */
   distance(meters: number): string {
     const t = this.t();
     return meters >= 1000 ? `${(meters / 1000).toFixed(1)} ${t.km}` : `${Math.round(meters)} ${t.m}`;

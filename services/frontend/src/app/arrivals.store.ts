@@ -2,9 +2,9 @@ import { Injectable, inject, signal } from '@angular/core';
 import { StopService } from './stop.service';
 import { Arrival } from './models';
 
-// /predict/<stop> ყოველ გამოძახებაზე ცოცხლად ურეკავს TTC-ის API-ს, ამიტომ სიაში ჩანს
-// გაჩერებების პროგნოზები მხოლოდ შეზღუდულად ვტვირთავთ: მოკლე ქეშით, პარალელურობის ლიმიტით და
-// ერთი და იმავე გაჩერების დუბლირებული მოთხოვნების გაერთიანებით.
+// /predict/<stop> makes a live call to TTC's API on every invocation, so predictions for the
+// stops in the list are loaded sparingly: a short cache, a concurrency limit, and duplicate
+// requests for the same stop collapsed into one.
 const TTL_MS = 30_000;
 const MAX_PARALLEL = 3;
 
@@ -25,14 +25,14 @@ export class ArrivalsStore {
   private queue: string[] = [];
   private running = 0;
 
-  /** გადახატვის ტრიგერი — ქეშის ცვლილებაზე შაბლონები ხელახლა კითხულობენ get()-ს. */
+  /** Redraw trigger — on a cache change, templates re-read get(). */
   readonly version = signal(0);
 
   get(stopId: string): ArrivalsState {
     return this.cache.get(stopId) ?? EMPTY;
   }
 
-  /** ჩატვირთვა საჭიროებისამებრ; force — ქეშის იგნორირება ("განახლება"). */
+  /** Load on demand; force ignores the cache (the "refresh" action). */
   request(stopId: string, force = false): void {
     const cur = this.cache.get(stopId);
     if (!force && cur && Date.now() - cur.at < TTL_MS && !cur.error) { return; }

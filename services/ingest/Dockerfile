@@ -1,5 +1,5 @@
-# Kafka -> Postgres consumer. db.py services/processing-იდანაა — ორივე საქაღალდე ერთად კოპირდება
-# (context = repo root, api-ს მსგავსად). RAM-ლიმიტირებული კვანძებისთვის slim base.
+# Kafka -> Postgres consumer. db.py comes from services/processing — both directories are
+# copied together (context = repo root, as for api). A slim base, for RAM-limited nodes.
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -7,8 +7,8 @@ WORKDIR /app
 COPY services/ingest/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# db.py + schema.sql processing-იდან /app-ში (consumer-ის გვერდით); dev-ის ../processing
-# sys.path fallback container-ში უვნებელია — `import db` /app-დან მაინც მოიძებნება.
+# db.py + schema.sql from processing into /app (next to the consumer); the dev ../processing
+# sys.path fallback is harmless in the container — `import db` still resolves from /app.
 COPY services/processing/db.py services/processing/schema.sql /app/
 COPY services/ingest/ /app/
 

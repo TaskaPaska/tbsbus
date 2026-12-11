@@ -1,4 +1,4 @@
-# secret-ი runtime-ზე env_file-იდან მოდის — image-ში არ უნდა ჩაიწეროს.
+# The secret arrives at runtime from env_file — it must never be baked into the image.
 .env
 __pycache__/
 *.pyc
