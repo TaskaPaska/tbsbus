@@ -5,8 +5,14 @@ export interface Stop {
   name: string;
   lat: number;
   lon: number;
+  // The public stop number on the sign at the stop. Absent in the older tracked_stops.json
+  // fallback, so optional.
+  code?: string | null;
+  // The English name, straight from TTC (list_all_stops.py asks for each locale). Absent for
+  // stops the English pass could not cover, in which case the Georgian name is shown instead.
+  name_en?: string | null;
   // Empty for stops from the full city list (the route-density scan runs only for the
-  // tracked subset — see list_all_stops.py vs. select_stops.py).
+  // tracked subset: see list_all_stops.py vs. select_stops.py).
   routes?: string[];
 }
 

@@ -59,7 +59,7 @@
            [class.active]="selected?.id === s.id" (click)="select(s)">
         <div class="stop-head">
           <div class="stop-id">
-            <div class="stop-name">{{ s.name }}</div>
+            <div class="stop-name">{{ name(s) }}</div>
             <div class="stop-meta" *ngIf="meta(s)">{{ meta(s) }}</div>
           </div>
           <button class="btn btn-ghost star" type="button" (click)="toggleFav(s, $event)"
@@ -92,7 +92,7 @@
       <div class="detail-head">
         <div class="detail-id">
           <div class="kicker">{{ i18n.t().stopWord }}</div>
-          <div class="detail-name">{{ sel.name }}</div>
+          <div class="detail-name">{{ name(sel) }}</div>
           <div class="stop-meta" *ngIf="meta(sel)">{{ meta(sel) }}</div>
         </div>
         <button class="btn btn-ghost star" type="button" (click)="toggleFav(sel, $event)"

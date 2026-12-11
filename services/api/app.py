@@ -32,11 +32,18 @@ TRACKED_STOPS_FILE = Path(os.getenv("TRACKED_STOPS_FILE", _COLLECTOR / "tracked_
 
 
 def _load_stops():
-    """Stop list for the frontend (id, name, lat, lon, routes) — the whole city when available."""
+    """Stop list for the frontend: the whole city when available, else the tracked subset.
+
+    `name` is the Georgian name and `name_en` its English counterpart, both straight from TTC
+    (list_all_stops.py asks for each locale). `name_en` and `code` are absent from the older
+    tracked_stops.json fallback, so both are optional and the frontend treats a missing
+    `name_en` as "show the Georgian name".
+    """
     stops_file = ALL_STOPS_FILE if ALL_STOPS_FILE.exists() else TRACKED_STOPS_FILE
     with open(stops_file, encoding="utf-8") as f:
         raw = json.load(f).get("stops", [])
-    return [{"id": s["id"], "name": s["name"], "lat": s["lat"], "lon": s["lon"],
+    return [{"id": s["id"], "code": s.get("code"), "name": s["name"],
+             "name_en": s.get("name_en"), "lat": s["lat"], "lon": s["lon"],
              "routes": s.get("routes", [])} for s in raw]
 
 
