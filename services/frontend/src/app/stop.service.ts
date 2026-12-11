@@ -12,8 +12,9 @@ export class StopService {
     return this.http.get<{ stops: Stop[] }>('/stops');
   }
 
-  predict(stopId: string): Observable<PredictResponse> {
-    return this.http.get<PredictResponse>(`/predict/${stopId}`);
+  // lang reaches TTC, which translates the headsigns (the bus destinations) for us.
+  predict(stopId: string, lang: string): Observable<PredictResponse> {
+    return this.http.get<PredictResponse>(`/predict/${stopId}?lang=${lang}`);
   }
 }
 

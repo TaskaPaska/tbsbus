@@ -60,7 +60,7 @@ const KA: Strings = {
   now: 'ახლა',
   routes: 'მარშრუტი',
   stops: 'გაჩერება',
-  noArrivals: 'ამ გაჩერებაზე ახლა realtime რეისი არ ჩანს.',
+  noArrivals: 'ამ გაჩერებაზე ახლა რეისი არ ჩანს.',
   loading: 'იტვირთება…',
   loadStopsError: 'გაჩერებების სია ვერ ჩაიტვირთა.',
   predictError: 'პროგნოზი ვერ ჩაიტვირთა.',
@@ -79,8 +79,8 @@ const KA: Strings = {
   matchesOfficial: 'ოფიციალურს ემთხვევა',
   officialShort: 'ოფიციალური',
   scheduleShort: 'განრიგით',
-  modelNote: 'დროები ჩვენი მოდელის პროგნოზია: ისტორიულ მონაცემებზეა ნასწავლი, '
-    + 'და არა TTC-ის ოფიციალური მაჩვენებელი. ქვეშ ნაჩვენებია, რამდენად სცდება ოფიციალურს.',
+  modelNote: 'დროები მოდელის პროგნოზია, '
+    + 'და არა TTC-ის ოფიციალური მაჩვენებელი.',
   modelNoteShort: 'მოდელის პროგნოზი, არა ოფიციალური',
   refresh: 'განახლება',
   nearYou: 'თქვენთან ახლოს',
@@ -103,7 +103,7 @@ const EN: Strings = {
   now: 'now',
   routes: 'routes',
   stops: 'stops',
-  noArrivals: 'No realtime buses showing at this stop right now.',
+  noArrivals: 'No buses showing here right now.',
   loading: 'Loading…',
   loadStopsError: 'Could not load the stop list.',
   predictError: 'Could not load predictions.',
@@ -122,8 +122,7 @@ const EN: Strings = {
   matchesOfficial: 'matches official',
   officialShort: 'official',
   scheduleShort: 'timetable',
-  modelNote: 'These times are our model’s prediction, learned from collected history, '
-    + 'not TTC’s official estimate. The line underneath shows how far it differs from official.',
+  modelNote: 'These times are a model prediction, not TTC’s official estimate.',
   modelNoteShort: 'model prediction, not official',
   refresh: 'Refresh',
   nearYou: 'Near you',

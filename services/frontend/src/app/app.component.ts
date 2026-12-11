@@ -68,13 +68,17 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private tick(): void {
+    // hour12 is forced off: ka-GE resolves to a 12-hour clock, and Georgia uses 24-hour.
     this.clock = new Date().toLocaleTimeString(this.i18n.lang() === 'ka' ? 'ka-GE' : 'en-GB',
-      { hour: '2-digit', minute: '2-digit' });
+      { hour: '2-digit', minute: '2-digit', hour12: false });
   }
 
   setLang(l: Lang): void {
     this.i18n.set(l);
     this.tick();
+    // Headsigns are translated by TTC, so the cached ones are in the old language now.
+    this.store.clear();
+    this.refresh();
   }
 
   setTab(t: Tab): void {
