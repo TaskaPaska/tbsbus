@@ -41,6 +41,8 @@ from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from typing import Dict, Iterable, Optional, Tuple
 
+from jsonl_io import iter_records
+
 EARTH_R_M = 6_371_000.0
 # positions ჩვეულებრივ ~60წ-ში ერთხელ იკრიბება (POSITIONS_POLL_INTERVAL_SECONDS) — ამაზე
 # ძველი დამთხვევა აღარაა სანდო "ახლანდელ" პოზიციად.
@@ -81,18 +83,15 @@ def load_route_map(path: Path) -> Dict[str, str]:
 
 def load_positions_index(paths: Iterable[Path]) -> PositionsIndex:
     raw = defaultdict(list)
-    for path in paths:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                rec = json.loads(line)
-                epoch = datetime.fromisoformat(rec["ts"]).timestamp()
-                route_id = rec.get("route_id")  # ერთი poll = ერთი route_id ყველა payload-ვექტორისთვის
-                for v in rec.get("payload", []):
-                    sid = _bare_id(v.get("nextStopId"))
-                    lat, lon = v.get("lat"), v.get("lon")
-                    if sid is None or lat is None or lon is None:
-                        continue
-                    raw[sid].append((epoch, lat, lon, route_id))
+    for rec in iter_records(paths, label="positions"):
+        epoch = datetime.fromisoformat(rec["ts"]).timestamp()
+        route_id = rec.get("route_id")  # one poll = one route_id for every vehicle in the payload
+        for v in rec.get("payload", []):
+            sid = _bare_id(v.get("nextStopId"))
+            lat, lon = v.get("lat"), v.get("lon")
+            if sid is None or lat is None or lon is None:
+                continue
+            raw[sid].append((epoch, lat, lon, route_id))
     idx: PositionsIndex = {}
     for sid, entries in raw.items():
         entries.sort(key=lambda e: e[0])

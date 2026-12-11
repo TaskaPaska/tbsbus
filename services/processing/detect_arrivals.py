@@ -22,6 +22,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from jsonl_io import iter_records
+
 # თუ უკუთვლა გაიზარდა 3+ წუთით, მაშინ ვთვლით, რომ უკვე სხვა ავტობუსზეა საუბარი და თვლა უკვე სხვა ავტობუსისაა.
 RESET_JUMP_MIN = 3
 # თუ ერთი მარშრუტის უკუთვლებს შორის 3+ წუთი გავიდა, მაშინ ვთვლით, რომ ავტობუსი უკვე გაჩერებიდან წავიდა და თვლა უკვე სხვა ავტობუსისაა.
@@ -47,21 +49,18 @@ def iter_jsonl_arrivals(paths: Iterable[Path]) -> Iterable[Dict[str, Any]]:
     ერთი ჩანაწერი = ერთი მოსალოდნელი ავტობუსი ერთ poll-ში. იგივე ფორმას აბრუნებს, რასაც
     db.iter_db_arrivals — ასე lane-ების აგების ლოგიკა ერთი რჩება ორივე წყაროსთვის.
     """
-    for path in paths:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                rec = json.loads(line)
-                stop_id = rec["stop_id"]
-                ts = parse_ts(rec["ts"])
-                for a in rec["payload"]:
-                    if not a.get("realtime"):
-                        continue  # მხოლოდ რეალურ დროში მოსვლები, არა მხოლოდ დაგეგმილი
-                    yield {
-                        "ts": ts, "stop_id": stop_id, "route": a["shortName"],
-                        "pattern": a.get("patternSuffix") or "", "headsign": a.get("headsign", ""),
-                        "rt_min": a["realtimeArrivalMinutes"],
-                        "sched_min": a.get("scheduledArrivalMinutes"),
-                    }
+    for rec in iter_records(paths, label="arrival-times"):
+        stop_id = rec["stop_id"]
+        ts = parse_ts(rec["ts"])
+        for a in rec["payload"]:
+            if not a.get("realtime"):
+                continue  # realtime arrivals only, not schedule-only entries
+            yield {
+                "ts": ts, "stop_id": stop_id, "route": a["shortName"],
+                "pattern": a.get("patternSuffix") or "", "headsign": a.get("headsign", ""),
+                "rt_min": a["realtimeArrivalMinutes"],
+                "sched_min": a.get("scheduledArrivalMinutes"),
+            }
 
 
 def lanes_from_arrivals(records: Iterable[Dict[str, Any]]) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
