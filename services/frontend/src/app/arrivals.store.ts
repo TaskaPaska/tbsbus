@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { StopService } from './stop.service';
+import { I18nService } from './i18n';
 import { Arrival } from './models';
 
 // /predict/<stop> makes a live call to TTC's API on every invocation, so predictions for the
@@ -20,6 +21,7 @@ const EMPTY: ArrivalsState = { arrivals: [], loading: false, error: '', at: 0 };
 @Injectable({ providedIn: 'root' })
 export class ArrivalsStore {
   private readonly api = inject(StopService);
+  private readonly i18n = inject(I18nService);
   private readonly cache = new Map<string, ArrivalsState>();
   private readonly inflight = new Set<string>();
   private queue: string[] = [];
@@ -47,7 +49,7 @@ export class ArrivalsStore {
       const id = this.queue.shift()!;
       this.running++;
       this.set(id, { ...this.get(id), loading: true, error: '' });
-      this.api.predict(id).subscribe({
+      this.api.predict(id, this.i18n.lang()).subscribe({
         next: (res) => this.finish(id, { arrivals: res.arrivals ?? [], loading: false, error: '', at: Date.now() }),
         error: (e) => this.finish(id, {
           arrivals: [], loading: false, at: Date.now(),
@@ -62,6 +64,12 @@ export class ArrivalsStore {
     this.inflight.delete(id);
     this.set(id, state);
     this.pump();
+  }
+
+  /** Drop everything on a language switch: the cached headsigns are in the old language. */
+  clear(): void {
+    this.cache.clear();
+    this.version.update(v => v + 1);
   }
 
   private set(id: string, state: ArrivalsState): void {

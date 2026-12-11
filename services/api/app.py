@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import requests
 
 from predict import PredictionService
@@ -49,7 +49,10 @@ def _load_stops():
 
 app = Flask(__name__)
 service = PredictionService(MODEL_PATH)
-client = TTCClient.from_env()
+# One client per locale. TTC translates headsigns itself, exactly as it does stop names,
+# so the language the user picked has to reach the API call or the destinations come back
+# in Georgian while the rest of the page is English.
+CLIENTS = {"ka": TTCClient.from_env(locale="ka"), "en": TTCClient.from_env(locale="en")}
 STOPS = _load_stops()  # loaded once at startup; small and static.
 
 
@@ -66,7 +69,11 @@ def stops():
 
 @app.get("/predict/<stop_id>")
 def predict(stop_id: str):
-    """Live prediction for one stop: our model against the operator baseline, per bus."""
+    """Live prediction for one stop: our model against the operator baseline, per bus.
+
+    ?lang=en asks TTC for English headsigns. Anything unrecognised falls back to Georgian.
+    """
+    client = CLIENTS.get(request.args.get("lang", "ka"), CLIENTS["ka"])
     try:
         payload = client.arrival_times(stop_id)
     except requests.HTTPError as e:
