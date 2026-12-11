@@ -1,30 +1,30 @@
-# ingest — Kafka → PostgreSQL consumer (ფაზა 2)
+# ingest — Kafka -> PostgreSQL consumer (phase 2)
 
-collector აქვეყნებს snapshot-ებს Kafka topic-ებში (`ttc.arrivals`, `ttc.positions`)
-JSONL-ის *პარალელურად*. ეს consumer კითხულობს მათ და Postgres-ში წერს (append-only),
-`services/processing/db.py`-ის იგივე unroll-ლოგიკით, რასაც batch loader.
+The collector publishes snapshots to Kafka topics (`ttc.arrivals`, `ttc.positions`)
+*alongside* the JSONL. This consumer reads them and writes to Postgres (append-only),
+using the same unrolling logic from `services/processing/db.py` as the batch loader.
 
 ```
 collector ──┬─▶ JSONL (durable raw log)
             └─▶ Kafka topic ──▶ ingest consumer ──▶ PostgreSQL
 ```
 
-## დიზაინის არჩევანები
-- **JSONL რჩება durable წყაროდ**; Kafka — სტრიმინგ-ტრანსპორტი. ბაზის თავიდან აგება
-  ნებისმიერ დროს JSONL-დან (batch `load_to_db.py`) შესაძლებელია.
-- **At-least-once**: ჯერ DB-batch ჩაიწერება, მერე offset commit-დება. ავარიაზე ბოლო batch
-  გამეორდება — append-only ანალიტიკურ ცხრილზე ეს მისაღებია.
-- **opt-in**: collector Kafka-ში წერს მხოლოდ `KAFKA_BOOTSTRAP`-ის დაყენებისას. atlas-ის
-  systemd collector ამ ცვლადის გარეშე მუშაობს → JSONL-only, წინანდებურად.
-- **batch/time flush**: `INGEST_BATCH` (def. 500) ან `INGEST_FLUSH_SECONDS` (def. 5).
+## Design choices
+- **JSONL stays the durable source**; Kafka is only a streaming transport. The database can
+  be rebuilt from the JSONL at any time (the batch `load_to_db.py`).
+- **At-least-once**: the DB batch is written first, then the offset is committed. On a crash
+  the last batch repeats — acceptable for an append-only analytical table.
+- **Opt-in**: the collector writes to Kafka only when `KAFKA_BOOTSTRAP` is set. The systemd
+  collector on atlas runs without that variable, so it stays JSONL-only, exactly as before.
+- **Batch/time flush**: `INGEST_BATCH` (default 500) or `INGEST_FLUSH_SECONDS` (default 5).
 
-## გაშვება
+## Running
 
 ```bash
-# compose-ით (რეკომენდებული) — kafka + collector + ingest + postgres ერთად:
+# with compose (recommended) — kafka + collector + ingest + postgres together:
 docker compose up --build
 
-# ან ცალკე, ჰოსტიდან (Kafka compose-ში, წვდომა localhost:29092):
+# or on its own, from the host (Kafka in compose, reachable at localhost:29092):
 python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 KAFKA_BOOTSTRAP=localhost:29092 POSTGRES_HOST=localhost python consumer.py
 ```

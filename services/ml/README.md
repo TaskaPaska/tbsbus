@@ -1,51 +1,54 @@
-# services/ml — მოდელის სწავლება და გადამზადება
+# services/ml — model training and retraining
 
-`build_features.py`-ის `training.csv`-ზე ვსწავლობთ მოსვლამდე დარჩენილ წუთებს და ვინახავთ
-`model.joblib`-ს, რომელსაც `services/api` იყენებს.
+We learn the minutes remaining until arrival from `build_features.py`'s `training.csv` and
+save `model.joblib`, which `services/api` then uses.
 
-## ვერსიები — მნიშვნელოვანი
+## Versions — important
 
-მოდელი უნდა დაიტრენოს *იმავე* ვერსიებით, რაც API-ს ჰოსტზეა (`requirements.txt`:
-`scikit-learn==1.5.2`, `pandas==2.2.3`). უფრო ახალი sklearn-ით დამარილებული `model.joblib`
-atlas-ზე **არ ჩაიტვირთება** (`AttributeError: Can't get attribute '_RemainderColsList'`).
+The model must be trained with the *same* versions that are on the API host
+(`requirements.txt`: `scikit-learn==1.5.2`, `pandas==2.2.3`). A `model.joblib` pickled by a
+newer sklearn **will not load** on atlas
+(`AttributeError: Can't get attribute '_RemainderColsList'`).
 
 ```bash
 python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt
 ```
 
-## ხელით სწავლება
+## Training by hand
 
 ```bash
 ./.venv/bin/python train.py ../../data/processed/training.csv --model-out model.joblib
 ```
 
-ბეჭდავს ორ baseline-ს (ოპერატორის `rt_min`, განრიგი), სამ მოდელს და MAE-ს `rt_min`-ის
-დიაპაზონების მიხედვით. held-out დღე ნაგულისხმევად მონაცემების ბოლო დღეა (`--test-day`-ით იცვლება).
+It prints the two baselines (the operator's `rt_min`, and the timetable), three models, and
+MAE by `rt_min` range. The held-out day defaults to the last day in the data (change it with
+`--test-day`).
 
-**feature-კონტრაქტი** (`SERVING_NUMERIC`) განზრახ ემთხვევა იმას, რისი გამოთვლაც `predict.py`-ს
-ცოცხლად შეუძლია. `build_features.py` მეტ სვეტსაც აწარმოებს (ტრენდი, GPS-მანძილი) — ისინი
-`--with-experimental`-ითაა ხელმისაწვდომი, მაგრამ საწარმოოში შედეგს *აუარესებს*, რადგან
-`/predict`-ს ცოცხლად არ აქვს (გაზომვა: 1.999 -> 2.029 წთ MAE). იხ. `train.py`-ის კომენტარები.
+**The feature contract** (`SERVING_NUMERIC`) deliberately matches what `predict.py` can
+compute live. `build_features.py` produces more columns (trend, GPS distance) — those are
+available via `--with-experimental`, but they make the result *worse* in production, because
+`/predict` does not have them live (measured: 1.999 -> 2.029 min MAE). See the comments in
+`train.py`.
 
-## ავტომატური გადამზადება (atlas)
+## Automatic retraining (atlas)
 
-`retrain.py` აკეთებს სრულ ციკლს: ბოლო N სრული დღის feature-ების აგება -> სწავლება ->
-შედარება -> გაშვება.
+`retrain.py` runs the full cycle: build features for the last N full days -> train ->
+compare -> promote.
 
 ```bash
-./.venv/bin/python retrain.py --days 8          # სრული ციკლი
-./.venv/bin/python retrain.py --dry-run         # ითვლის, მოდელს არ ცვლის
+./.venv/bin/python retrain.py --days 8          # the full cycle
+./.venv/bin/python retrain.py --dry-run         # computes, leaves the model alone
 ```
 
-- **დაცვა:** ახალი მოდელი ცოცხლდება მხოლოდ თუ იმავე held-out დღეზე *ორივეს* ჯობნის —
-  ოპერატორის baseline-სა და ამჟამად გაშვებულ მოდელს. სხვა შემთხვევაში ძველი რჩება.
-- **ატომური ჩანაცვლება:** `os.replace`, ძველი ვერსია `model.joblib.prev`-ად რჩება.
-- **გადატვირთვა:** `SIGHUP` gunicorn-ის master-ს (root არ სჭირდება).
-- **ისტორია:** `data/retrain-history.jsonl` — თითო გაშვების MAE-ები და გადაწყვეტილება.
-- **მეხსიერება:** feature-ები დღეობით ითვლება; პიკი ~2.5GB (8GB-იან atlas-ზე უსაფრთხოა).
-  unit-ს `MemoryMax=4G` აქვს, რომ გაუთვალისწინებელმა ზრდამ collector არ დააგდოს.
+- **The safeguard:** a new model goes live only if, on the same held-out day, it beats
+  *both* the operator baseline and the model currently running. Otherwise the old one stays.
+- **Atomic replacement:** `os.replace`, with the previous version kept as `model.joblib.prev`.
+- **Reload:** `SIGHUP` to the gunicorn master (no root needed).
+- **History:** `data/retrain-history.jsonl` — the MAEs and the decision for every run.
+- **Memory:** features are built day by day; the peak is ~2.5GB (safe on an 8GB atlas). The
+  unit sets `MemoryMax=4G` so unexpected growth kills the retrain rather than the collector.
 
-განრიგი — `ttc-retrain.timer` (კვირაში ერთხელ, კვირას 03:00 UTC):
+The schedule is `ttc-retrain.timer` (weekly, Sunday 03:00 UTC):
 
 ```bash
 sudo cp ttc-retrain.service ttc-retrain.timer /etc/systemd/system/
@@ -54,8 +57,8 @@ systemctl list-timers ttc-retrain.timer
 journalctl -u ttc-retrain -n 50
 ```
 
-## რატომ განრიგით
+## Why on a schedule
 
-2026-09-03-ის გაზომვით ყველაზე დიდი მოგება მოდელის გაუმჯობესება კი არ იყო, არამედ **სიახლე**:
-ივნისში დატრენილი, საწარმოოში მყოფი მოდელი 2.287 წთ MAE-ს იძლეოდა, იმავე კოდით ახალ
-მონაცემებზე გადამზადებული — 1.999-ს (ოპერატორის baseline 3.860). ეს დრეიფი ისევ დაგროვდება.
+The 2026-09-03 measurement showed the biggest gain was not a better model but **freshness**:
+the June-trained model that was live in production scored 2.287 min MAE, while the same code
+retrained on new data scored 1.999 (operator baseline 3.860). That drift will build up again.
