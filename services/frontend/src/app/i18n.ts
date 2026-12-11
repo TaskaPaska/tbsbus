@@ -65,7 +65,7 @@ const KA: Strings = {
   loadStopsError: 'გაჩერებების სია ვერ ჩაიტვირთა.',
   predictError: 'პროგნოზი ვერ ჩაიტვირთა.',
   geoUnsupported: 'ბრაუზერს გეოლოკაცია არ აქვს.',
-  geoDenied: 'მდებარეობაზე წვდომა უარყოფილია — ჩართეთ ბრაუზერის პარამეტრებში.',
+  geoDenied: 'მდებარეობაზე წვდომა უარყოფილია. ჩართეთ ბრაუზერის პარამეტრებში.',
   geoUnavailable: 'მდებარეობა ვერ დადგინდა.',
   geoTimeout: 'მდებარეობის დადგენა დიდხანს გაგრძელდა. სცადეთ ხელახლა.',
   youAreHere: 'თქვენ აქ ხართ',
@@ -79,7 +79,7 @@ const KA: Strings = {
   matchesOfficial: 'ოფიციალურს ემთხვევა',
   officialShort: 'ოფიციალური',
   scheduleShort: 'განრიგით',
-  modelNote: 'დროები ჩვენი მოდელის პროგნოზია — შეგროვულ ისტორიულ მონაცემებზეა ნასწავლი, '
+  modelNote: 'დროები ჩვენი მოდელის პროგნოზია: ისტორიულ მონაცემებზეა ნასწავლი, '
     + 'და არა TTC-ის ოფიციალური მაჩვენებელი. ქვეშ ნაჩვენებია, რამდენად სცდება ოფიციალურს.',
   modelNoteShort: 'მოდელის პროგნოზი, არა ოფიციალური',
   refresh: 'განახლება',
@@ -108,7 +108,7 @@ const EN: Strings = {
   loadStopsError: 'Could not load the stop list.',
   predictError: 'Could not load predictions.',
   geoUnsupported: 'This browser does not support geolocation.',
-  geoDenied: 'Location access denied — enable it in your browser settings.',
+  geoDenied: 'Location access denied. Enable it in your browser settings.',
   geoUnavailable: 'Could not determine your location.',
   geoTimeout: 'Locating took too long. Try again.',
   youAreHere: 'You are here',
@@ -122,7 +122,7 @@ const EN: Strings = {
   matchesOfficial: 'matches official',
   officialShort: 'official',
   scheduleShort: 'timetable',
-  modelNote: 'These times are our model’s prediction, learned from collected history — '
+  modelNote: 'These times are our model’s prediction, learned from collected history, '
     + 'not TTC’s official estimate. The line underneath shows how far it differs from official.',
   modelNoteShort: 'model prediction, not official',
   refresh: 'Refresh',
@@ -136,7 +136,7 @@ const STORAGE_KEY = 'tbsbus.lang';
 
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  // A signal — templates re-render automatically when the language changes.
+  // A signal: templates re-render automatically when the language changes.
   readonly lang = signal<Lang>(this.initial());
   readonly t = signal<Strings>(this.lang() === 'en' ? EN : KA);
 
@@ -144,7 +144,7 @@ export class I18nService {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === 'en' || saved === 'ka') { return saved; }
-    } catch { /* private mode / storage disabled — fall back to the default */ }
+    } catch { /* private mode / storage disabled: fall back to the default */ }
     // English is opt-in: we always default to Georgian and switch only when the user
     // flips it themselves (the choice persists in localStorage).
     return 'ka';
@@ -157,7 +157,7 @@ export class I18nService {
     try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* not critical */ }
   }
 
-  /** Distance for display — 950 m, 1.2 km. Units come from the active language. */
+  /** Distance for display: 950 m, 1.2 km. Units come from the active language. */
   distance(meters: number): string {
     const t = this.t();
     return meters >= 1000 ? `${(meters / 1000).toFixed(1)} ${t.km}` : `${Math.round(meters)} ${t.m}`;

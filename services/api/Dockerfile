@@ -3,7 +3,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# The TTCClient it uses comes from the collector — both directories are copied together.
+# The TTCClient it uses comes from the collector: both directories are copied together.
 COPY services/api/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -15,5 +15,5 @@ ENV MODEL_PATH=/model/model.joblib \
     PORT=5000
 EXPOSE 5000
 
-# gunicorn — 2 workers is enough for a thin service; the model loads once per worker.
+# gunicorn: 2 workers is enough for a thin service; the model loads once per worker.
 CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "app:app"]

@@ -1,16 +1,16 @@
-"""Model training and evaluation — the ML phase.
+"""Model training and evaluation: the ML phase.
 
 We learn to predict the minutes remaining until a bus arrives, on build_features.py's
 training data, and compare against two baselines: the operator's own `rt_min` and the
-timetable `sched_min`. Target — MAE < 3 minutes, and beating both baselines.
+timetable `sched_min`. Target: MAE < 3 minutes, and beating both baselines.
 
 Important: train/test is split by time (train on earlier days, test on the last day), not at
-random — the readings within one bus's approach are strongly correlated, so a random split
+random: the readings within one bus's approach are strongly correlated, so a random split
 would leak and inflate the score.
 
 The feature contract (SERVING_NUMERIC) deliberately matches what predict.py can compute
 *live*. build_features.py produces more columns (trend + GPS distance), but they take no part
-in training by default — for a measured reason, see EXPERIMENTAL_NUMERIC.
+in training by default: for a measured reason, see EXPERIMENTAL_NUMERIC.
 
 Usage:
     python train.py ../../data/processed/training.csv
@@ -30,7 +30,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 import joblib
 
-# The production feature contract — exactly the columns predict.py can compute from one live
+# The production feature contract: exactly the columns predict.py can compute from one live
 # arrival_times() call. Must match predict.py's NUMERIC exactly.
 SERVING_NUMERIC = ["rt_min", "sched_min", "hour", "dow"]
 
@@ -47,18 +47,18 @@ EXPERIMENTAL_NUMERIC = ["dt_since_prev_s", "rt_delta_min", "rt_rate", "stall_s",
                         "veh_dist_m", "veh_pos_age_s", "veh_candidates"]
 
 CATEGORICAL = ["route", "stop_id", "pattern"]
-# For reporting MAE by bucket — to see where the model beats or trails the operator.
+# For reporting MAE by bucket: to see where the model beats or trails the operator.
 RT_BUCKETS = [(-1, 2), (2, 5), (5, 10), (10, 20), (20, 999)]
 # RandomForest on the full dataset eats memory (8GB nodes); we train it on a sample.
 RF_SAMPLE = 400_000
 
-# The HGB configuration in one place — retrain.py calls this too, so a scheduled retrain
+# The HGB configuration in one place: retrain.py calls this too, so a scheduled retrain
 # cannot drift away from a hand-trained model.
 HGB_PARAMS = dict(max_iter=300, learning_rate=0.1, max_depth=None, random_state=0)
 
 
 def make_hgb():
-    """The production model — the single place its parameters are defined."""
+    """The production model: the single place its parameters are defined."""
     return HistGradientBoostingRegressor(categorical_features=CATEGORICAL, **HGB_PARAMS)
 
 
@@ -78,7 +78,7 @@ def evaluate(name, y_true, y_pred, results, is_model=True):
 
 
 def evaluate_by_bucket(name, rt_min, y_true, y_pred):
-    """MAE by rt_min range — to see whether the model beats the operator on distant or on
+    """MAE by rt_min range: to see whether the model beats the operator on distant or on
     nearby predictions (close in, the operator's GPS-based estimate sharpens by itself, so
     the margin there is naturally narrow).
     """
@@ -98,7 +98,7 @@ def main():
     ap.add_argument("--model-out", type=Path, default=Path("model.joblib"), help="where to save the best model")
     ap.add_argument("--test-day", help="YYYY-MM-DD held-out day (default: last day present in the data)")
     ap.add_argument("--with-experimental", action="store_true",
-                    help="add the trend/GPS columns (see EXPERIMENTAL_NUMERIC). Research only — "
+                    help="add the trend/GPS columns (see EXPERIMENTAL_NUMERIC). Research only, "
                          "such a model does not match predict.py and scores worse in production")
     args = ap.parse_args()
 
@@ -109,7 +109,7 @@ def main():
     print(f"Train rows: {len(train):,} ({train['day'].min()}..{train['day'].max()})", file=sys.stderr)
     print(f"Test rows:  {len(test):,} ({test_day})", file=sys.stderr)
     if test.empty or train.empty:
-        sys.exit(f"Empty train or test split — check --test-day ({test_day}) against the data's date range.")
+        sys.exit(f"Empty train or test split: check --test-day ({test_day}) against the data's date range.")
     missing = [c for c in features if c not in train.columns]
     if missing:
         sys.exit(f"training CSV is missing required columns: {missing}")
@@ -129,7 +129,7 @@ def main():
 
     print("\n=== Models (target: label_min) ===", file=sys.stderr)
 
-    # 1) Linear Regression — one-hot categories + sched_min imputation.
+    # 1) Linear Regression: one-hot categories + sched_min imputation.
     pre = ColumnTransformer([
         ("num", SimpleImputer(strategy="median"), numeric),
         ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
@@ -138,7 +138,7 @@ def main():
     lin.fit(train[features], y_train)
     evaluate("LinearRegression", y_test, lin.predict(test[features]), results)
 
-    # 2) Random Forest — on a sample, categories as codes.
+    # 2) Random Forest: on a sample, categories as codes.
     for c in CATEGORICAL:
         codes = pd.Categorical(train[c]).categories
         train[c + "_code"] = pd.Categorical(train[c], categories=codes).codes
@@ -151,7 +151,7 @@ def main():
     rf.fit(rf_train[rf_cols], rf_train["label_min"].values)
     evaluate(f"RandomForest (n={len(rf_train):,})", y_test, rf.predict(test[rf_cols]), results)
 
-    # 3) Hist Gradient Boosting — full data, native category support, handles NaN itself.
+    # 3) Hist Gradient Boosting: full data, native category support, handles NaN itself.
     # The category list is fixed at training time; the test set is pinned to the *same*
     # categories, or the two sides would be encoded differently.
     cats = {}
@@ -168,7 +168,7 @@ def main():
     evaluate_by_bucket("operator realtime (rt_min)", rt_test, y_test, rt_test)
     evaluate_by_bucket("HistGradientBoosting", rt_test, y_test, hgb_pred)
 
-    # Summary — "best" is sought only among the trained models; baselines do not compete here.
+    # Summary: "best" is sought only among the trained models; baselines do not compete here.
     base = next(m for n, m, _ in results if n.startswith("operator"))
     best_name, best_mae, _ = min((r for r in results if r[2]), key=lambda x: x[1])
     print("\n=== Summary ===", file=sys.stderr)
@@ -181,7 +181,7 @@ def main():
     joblib.dump(hgb, args.model_out)
     print(f"\nSaved HistGradientBoosting -> {args.model_out}", file=sys.stderr)
     print(f"  feature contract: {features}", file=sys.stderr)
-    print("  predicts label_min directly (minutes to arrival) — callers use model.predict(...) as-is.",
+    print("  predicts label_min directly (minutes to arrival): callers use model.predict(...) as-is.",
           file=sys.stderr)
 
 

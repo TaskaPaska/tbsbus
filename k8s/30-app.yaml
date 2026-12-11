@@ -1,7 +1,7 @@
-# Application services — on forge (ttc/role=compute). Images are built locally and imported
-# into the nodes' containerd (see README — image distribution). imagePullPolicy: IfNotPresent.
+# Application services: on forge (ttc/role=compute). Images are built locally and imported
+# into the nodes' containerd (see README: image distribution). imagePullPolicy: IfNotPresent.
 #
-# WARNING — collector double-poll: on atlas the ttc-collector systemd unit is already
+# WARNING: collector double-poll. On atlas the ttc-collector systemd unit is already
 # collecting. Stop it (`sudo systemctl stop ttc-collector`) before running the k3s collector,
 # or the TTC API gets polled twice. The k3s collector is for the demo; durable always-on
 # collection stays with atlas systemd.

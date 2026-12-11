@@ -6,7 +6,7 @@
   background: var(--bg);
 }
 
-/* — header — */
+/* header */
 .top {
   display: flex; align-items: center; gap: 14px;
   padding: 12px 20px;
@@ -29,7 +29,7 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-/* — layout — */
+/* layout */
 .layout {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: 392px 1fr; grid-template-rows: minmax(0, 1fr);
@@ -63,7 +63,7 @@
 }
 .note-x { flex: none; margin: -4px -4px 0 0; font-size: 12px; }
 
-/* — stop list — */
+/* stop list */
 .list { flex: 1; min-height: 0; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 10px; }
 .stop-card { cursor: pointer; }
 .stop-card:hover { box-shadow: var(--shadow-md); }
@@ -85,7 +85,7 @@
 .empty { margin: 12px 2px; font-size: 13px; color: var(--muted-2); }
 .empty .hint { font-size: 11px; color: var(--muted-3); }
 
-/* — map — */
+/* map */
 .mapwrap { position: relative; min-height: 0; overflow: hidden; background: #101119; }
 .map-chip {
   position: absolute; left: 16px; bottom: 16px; z-index: 500;
@@ -96,7 +96,7 @@
 }
 .map-chip .sep { color: var(--muted-3); }
 
-/* — detail panel — */
+/* detail panel */
 .detail {
   position: absolute; right: 16px; top: 16px; z-index: 600;
   width: 340px; max-height: calc(100% - 32px);
@@ -118,7 +118,7 @@
 }
 .foot-note { flex: 1; font-size: 10px; color: var(--muted-3); line-height: 1.3; }
 
-/* — mobile — */
+/* mobile */
 @media (max-width: 860px) {
   .top { padding: 10px 14px; gap: 10px; }
   .tagline { display: none; }
@@ -136,7 +136,7 @@
 
   .map-chip { left: 10px; bottom: 10px; font-size: 10px; padding: 5px 9px; }
 
-  /* Details take the whole screen on a phone — a 340px panel does not fit a small screen. */
+  /* Details take the whole screen on a phone: a 340px panel does not fit a small screen. */
   .detail {
     position: fixed; inset: 0; z-index: 900;
     width: auto; max-height: none; border-radius: 0;

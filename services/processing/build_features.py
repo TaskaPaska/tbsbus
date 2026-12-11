@@ -1,4 +1,4 @@
-"""Training-data preparation — phase 2 (feature engineering).
+"""Training-data preparation: phase 2 (feature engineering).
 
 Turns raw snapshots into ML training rows. It reuses the same lane/approach logic as
 detect_arrivals.py: for each approach we know the true arrival time (arrival_ts), so every
@@ -24,7 +24,7 @@ from positions_features import load_positions_index, load_route_map, load_stop_c
 
 # Georgia is permanently UTC+4 (no DST); hour/day-of-week features want local time.
 TBILISI_UTC_OFFSET_H = 4
-# Readings further out than this are dropped — a distant prediction is noise and teaches little.
+# Readings further out than this are dropped: a distant prediction is noise and teaches little.
 MAX_LABEL_MIN = 60
 # rt_min is whole minutes while polling is every 30s, so the difference between neighbouring
 # readings is almost always 0 (quantisation noise). For the trend we compare across a ~2 min
@@ -43,7 +43,7 @@ def build_from_lanes(lanes, positions_idx=None, stop_coords=None, route_map=None
         stop_coord = stop_coords.get(stop_id) if stop_coords else None
         for approach, arrival_ts in iter_approaches(lane["readings"]):
             # The trend is computed over the full countdown sequence regardless of whether the
-            # final reading passes the filter — otherwise the trend "jumps" across dropped points.
+            # final reading passes the filter: otherwise the trend "jumps" across dropped points.
             prev_ts, prev_rt = None, None
             history = []          # [(ts, rt_min), ...] for this approach up to this moment
             last_change_ts = None  # when rt_min last changed
@@ -120,12 +120,12 @@ def main():
                     help="where to read snapshots from (default: jsonl)")
     ap.add_argument("-o", "--output", type=Path, required=True, help="training CSV output path")
     ap.add_argument("--positions", nargs="*", type=Path, default=[],
-                    help="raw/positions/*.jsonl — when given, adds veh_dist_m/veh_pos_age_s/"
+                    help="raw/positions/*.jsonl: when given, adds veh_dist_m/veh_pos_age_s/"
                          "veh_candidates (requires --stops too)")
     ap.add_argument("--stops", type=Path,
-                    help="tracked_stops.json (or all_stops.json) — stop lat/lon for the --positions join")
+                    help="tracked_stops.json (or all_stops.json): stop lat/lon for the --positions join")
     ap.add_argument("--route-map", type=Path,
-                    help="route_map.json (from fetch_route_map.py) — route_id -> shortName, to filter "
+                    help="route_map.json (from fetch_route_map.py): route_id -> shortName, to filter "
                          "position candidates by route (optional)")
     args = ap.parse_args()
 

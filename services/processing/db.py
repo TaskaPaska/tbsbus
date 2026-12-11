@@ -1,4 +1,4 @@
-"""PostgreSQL/PostGIS helper layer — phase 2 ETL.
+"""PostgreSQL/PostGIS helper layer: phase 2 ETL.
 
 One place for: the connection, schema init, JSONL->Postgres loading and reading back.
 detect_arrivals.py and build_features.py use `iter_db_arrivals` so they receive the same
@@ -17,11 +17,11 @@ from psycopg2.extras import execute_values
 from jsonl_io import iter_records
 
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema.sql"
-BATCH = 5000  # execute_values batch — a RAM/speed balance on an 8GB node.
+BATCH = 5000  # execute_values batch: a RAM/speed balance on an 8GB node.
 
 
 def dsn() -> str:
-    """Connection string — DATABASE_URL if set, else built from the POSTGRES_* vars."""
+    """Connection string: DATABASE_URL if set, else built from the POSTGRES_* vars."""
     url = os.getenv("DATABASE_URL")
     if url:
         return url
@@ -38,7 +38,7 @@ def connect():
 
 
 def init_schema(conn) -> None:
-    """Run schema.sql (idempotent — IF NOT EXISTS)."""
+    """Run schema.sql (idempotent: IF NOT EXISTS)."""
     with conn.cursor() as cur:
         cur.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
     conn.commit()
@@ -136,7 +136,7 @@ def load_positions_jsonl(conn, path: Path) -> int:
 
 
 def insert_arrival_rows(conn, rows: List[Tuple]) -> int:
-    """Append-only insert (for the streaming consumer — no per-day delete)."""
+    """Append-only insert (for the streaming consumer: no per-day delete)."""
     if not rows:
         return 0
     with conn.cursor() as cur:
@@ -166,7 +166,7 @@ def _flush_positions(cur, rows) -> int:
 # ---------- reading (Postgres -> normalised records) ----------
 
 def iter_db_arrivals(conn, only_realtime: bool = True) -> Iterator[Dict[str, Any]]:
-    """Read arrival_snapshot as normalised records — the same shape the JSONL reader in
+    """Read arrival_snapshot as normalised records: the same shape the JSONL reader in
     detect_arrivals.py produces. A server-side cursor, so a million rows do not eat RAM.
     """
     sql = ("SELECT ts, stop_id, route, pattern, headsign, rt_min, sched_min "

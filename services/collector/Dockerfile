@@ -1,4 +1,4 @@
-# Lightweight collector image — polls the TTC API and writes JSONL into the /data volume.
+# Lightweight collector image: polls the TTC API and writes JSONL into the /data volume.
 # A slim base, for RAM-limited nodes.
 FROM python:3.12-slim
 

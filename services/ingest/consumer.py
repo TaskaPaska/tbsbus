@@ -1,11 +1,11 @@
-"""Kafka -> PostgreSQL consumer — phase 2.
+"""Kafka -> PostgreSQL consumer: phase 2.
 
 Reads the collector's records from the ttc.arrivals / ttc.positions topics and writes them
 to Postgres (append-only). It reuses the row builders in services/processing/db.py, so the
 unrolling logic is shared with the batch loader rather than duplicated.
 
 At-least-once: the batch is written to the DB first, then the offsets are committed. On a
-crash the last batch may repeat — acceptable for an append-only analytical table (a rare
+crash the last batch may repeat: acceptable for an append-only analytical table (a rare
 duplicate row).
 
 Run:  KAFKA_BOOTSTRAP=localhost:9092 POSTGRES_HOST=localhost python consumer.py
@@ -42,7 +42,7 @@ def _stop(*_):
 
 
 def connect_consumer() -> KafkaConsumer:
-    """Wait for the broker — in compose the consumer can start before the collector."""
+    """Wait for the broker: in compose the consumer can start before the collector."""
     for attempt in range(1, 31):
         try:
             return KafkaConsumer(

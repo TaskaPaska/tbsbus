@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-// Favourite stops — browser-only (localStorage). There are no server-side accounts, and a
+// Favourite stops: browser-only (localStorage). There are no server-side accounts, and a
 // personal app needs none; it also means the list does not sync between devices.
 const STORAGE_KEY = 'tbsbus.favorites';
 
@@ -15,7 +15,7 @@ export class FavoritesService {
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
     } catch {
-      return [];   // a corrupt entry or disabled storage — an empty list beats a crash
+      return [];   // a corrupt entry or disabled storage: an empty list beats a crash
     }
   }
 

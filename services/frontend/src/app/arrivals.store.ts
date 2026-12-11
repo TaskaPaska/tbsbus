@@ -25,7 +25,7 @@ export class ArrivalsStore {
   private queue: string[] = [];
   private running = 0;
 
-  /** Redraw trigger — on a cache change, templates re-read get(). */
+  /** Redraw trigger: on a cache change, templates re-read get(). */
   readonly version = signal(0);
 
   get(stopId: string): ArrivalsState {

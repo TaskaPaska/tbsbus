@@ -1,4 +1,4 @@
-# Kafka single broker, KRaft — stateful, on atlas (ttc/storage=true).
+# Kafka single broker, KRaft: stateful, on atlas (ttc/storage=true).
 # advertised listener = kafka.ttc.svc.cluster.local (in-cluster access).
 apiVersion: v1
 kind: Service

@@ -1,6 +1,6 @@
-# k8s — k3s multi-node orchestration (phase 4)
+# k8s: k3s multi-node orchestration (phase 4)
 
-Running the whole pipeline on a k3s cluster — **4 nodes** (the proposal's "desired" setup):
+Running the whole pipeline on a k3s cluster of **4 nodes** (the proposal's "desired" setup):
 
 | Node | Role | What runs there |
 |--------|------|-----------|
@@ -12,7 +12,7 @@ Placement is by nodeSelector: stateful (postgres/kafka) -> atlas; application an
 master -> forge; Spark workers -> a DaemonSet on every `ttc/spark=true` node
 (forge + 2 laptops = 3 workers).
 
-> **Spark workers on laptops** = the feature job really is distributed across 3 workers —
+> **Spark workers on laptops** = the feature job really is distributed across 3 workers:
 > that is the "distributed Big Data" demonstration. Outside the demo the laptops should be off.
 
 ---
@@ -24,14 +24,14 @@ sudo cat /var/lib/rancher/k3s/server/node-token   # <- the TOKEN for the agents
 ip -4 addr                                    # <- atlas's IP (ATLAS_IP)
 ```
 
-## 2. Joining the agents (forge, laptop-1, laptop-2 — on each Linux box)
+## 2. Joining the agents (forge, laptop-1, laptop-2: on each Linux box)
 ```bash
 curl -sfL https://get.k3s.io | K3S_URL=https://<ATLAS_IP>:6443 K3S_TOKEN=<TOKEN> sh -
 ```
-> The laptops need Linux (the k3s agent is Linux-only) — per CLAUDE.md's plan, a small Linux
+> The laptops need Linux (the k3s agent is Linux-only): per CLAUDE.md's plan, a small Linux
 > VM on each.
 
-Check (from atlas): `sudo k3s kubectl get nodes` — 4 Ready nodes should appear.
+Check (from atlas): `sudo k3s kubectl get nodes`, 4 Ready nodes should appear.
 Below, `kubectl` = `sudo k3s kubectl` (or copy `/etc/rancher/k3s/k3s.yaml` to `~/.kube/config`).
 
 ## 3. Labelling the nodes
@@ -44,7 +44,7 @@ kubectl label node <laptop-2> ttc/spark=true
 
 ## 4. Building the images and distributing them to the nodes
 k3s uses containerd, not docker, so local images have to reach each node's containerd.
-**Recommended — a small registry** (on forge, which has Docker and the repo):
+**Recommended: a small registry** (on forge, which has Docker and the repo):
 
 ```bash
 # on forge (repo root):
@@ -52,7 +52,7 @@ docker compose build collector api ingest                    # ttc-* images
 docker compose --profile spark build spark-master            # ttc-spark
 docker run -d -p 5000:5000 --name registry --restart=always registry:2
 for img in ttc-collector ttc-ingest ttc-api ttc-spark; do
-  # compose builds the images under different names — retag and push:
+  # compose builds the images under different names, so retag and push:
   docker tag $(docker compose images -q ${img#ttc-} 2>/dev/null || echo $img) <FORGE_IP>:5000/$img:latest
   docker push <FORGE_IP>:5000/$img:latest
 done
@@ -67,7 +67,7 @@ docker save ttc-spark:latest | ssh <node> 'sudo k3s ctr images import -'
 ```
 (ttc-collector/ingest/api -> forge only; ttc-spark -> forge + both laptops.)
 
-## 5. The secret (API_KEY) — never committed
+## 5. The secret (API_KEY): never committed
 ```bash
 kubectl create namespace ttc 2>/dev/null
 kubectl -n ttc create secret generic ttc-secret \
@@ -75,9 +75,9 @@ kubectl -n ttc create secret generic ttc-secret \
   --from-literal=POSTGRES_PASSWORD=ttc
 ```
 
-## 6. WARNING — stop atlas's systemd collector (to avoid a double poll)
+## 6. WARNING: stop atlas's systemd collector (to avoid a double poll)
 ```bash
-sudo systemctl stop ttc-collector     # on atlas — otherwise the TTC API gets polled twice
+sudo systemctl stop ttc-collector     # on atlas: otherwise the TTC API gets polled twice
 ```
 
 ## 7. apply
@@ -94,7 +94,7 @@ The API: `curl http://<node-ip>:30500/health`.
 kubectl -n ttc create -f 50-spark-features-job.yaml
 kubectl -n ttc logs job/spark-features -f     # "training rows: N" + the Postgres table training_row
 ```
-In the Spark UI you will see tasks spread across all three workers — that is the 4-node
+In the Spark UI you will see tasks spread across all three workers. That is the 4-node
 distributed run.
 
 ## Known delicate points (to verify on a live cluster)

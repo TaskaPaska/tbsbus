@@ -9,7 +9,7 @@ import { I18nService } from './i18n';
 import { Stop } from './models';
 
 // leaflet.markercluster is a UMD plugin: it adds markerClusterGroup to the *global* `L`.
-// `import * as L from 'leaflet'` returns the ES module namespace, which is frozen — so the
+// `import * as L from 'leaflet'` returns the ES module namespace, which is frozen, so the
 // plugin never lands on it and `L.markerClusterGroup is not a function` throws inside
 // ngAfterViewInit. The result was that *no* stop appeared on the map (tiles showed, markers did not).
 // So the constructors are taken from the global object, where the plugin actually landed.
@@ -23,11 +23,11 @@ export interface UserPos { lat: number; lon: number; accuracy: number; }
 // The Leaflet map. Map/GPS used to misbehave; three specific causes are fixed in this
 // component:
 //   1. The container often has no size yet when the map is created (flex/grid layout,
-//      switching tabs on mobile) — Leaflet then remembers the wrong size and tiles get "cut".
+//      switching tabs on mobile): Leaflet then remembers the wrong size and tiles get "cut".
 //      ResizeObserver + invalidateSize solves that.
-//   2. On selection, zoomToShowLayer's animation and setView ran at once — two animations
+//   2. On selection, zoomToShowLayer's animation and setView ran at once, two animations
 //      fighting each other left the map at a random place. Now there is one path.
-//   3. Markers were redrawn on every ngOnChanges (2,710 of them) — now only when the list
+//   3. Markers were redrawn on every ngOnChanges (2,710 of them): now only when the list
 //      itself has changed.
 @Component({
   selector: 'app-map',
@@ -65,7 +65,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       preferCanvas: true,                    // 2,710 circle markers are far slower as SVG
     });
 
-    // Standard OSM tiles — no key needed. CARTO's dark basemap now demands an API key
+    // Standard OSM tiles: no key needed. CARTO's dark basemap now demands an API key
     // (tiles come back stamped "API KEY REQUIRED"), so we take the light tiles and turn them
     // dark in CSS (the .leaflet-tile-pane filter in styles.css). Attribution is required.
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -82,8 +82,8 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       } as LeafletNS.MarkerClusterGroupOptions);
       this.map.addLayer(this.cluster);
     } else {
-      // The map must work even without clustering — an empty map is the worst outcome.
-      console.warn('leaflet.markercluster unavailable — falling back to unclustered markers');
+      // The map must work even without clustering: an empty map is the worst outcome.
+      console.warn('leaflet.markercluster unavailable: falling back to unclustered markers');
       this.plain = L.layerGroup().addTo(this.map);
     }
 
@@ -143,7 +143,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
     const { lat, lon, accuracy } = this.userPos;
-    // The accuracy radius is a separate circle — with weak GPS the user can see the point is approximate.
+    // The accuracy radius is a separate circle: with weak GPS the user can see the point is approximate.
     if (!this.userCircle) {
       this.userCircle = L.circle([lat, lon], {
         radius: accuracy, color: '#9184d9', weight: 1,
@@ -162,7 +162,7 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.userMarker.bringToFront();
   }
 
-  /** Jump to the user's position — from the "locate" button. */
+  /** Jump to the user's position: from the "locate" button. */
   flyToUser(): void {
     if (this.map && this.userPos) {
       this.map.setView([this.userPos.lat, this.userPos.lon], 16, { animate: true });

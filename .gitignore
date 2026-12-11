@@ -3,18 +3,18 @@
 .env.*
 !.env.example
 
-# Cloudflare Tunnel — never commit credentials/cert (these live on atlas: /etc/cloudflared, ~/.cloudflared).
-# Narrow, explicit patterns only — do NOT blanket-ignore *.json (would mask tracked configs).
+# Cloudflare Tunnel: never commit credentials/cert (these live on atlas: /etc/cloudflared, ~/.cloudflared).
+# Narrow, explicit patterns only: do NOT blanket-ignore *.json (would mask tracked configs).
 cert.pem
 *.pem
 .cloudflared/
 **/cloudflared/*.json     # tunnel credentials file is <TUNNEL-UUID>.json
 *tunnel*credentials*.json
 
-# Collected data (raw snapshots — can be large; never committed)
+# Collected data (raw snapshots: can be large; never committed)
 data/raw/
 *.jsonl
-# Archives of collected data — data/raw_atlas.tar.gz (79MB) was committed by mistake
+# Archives of collected data: data/raw_atlas.tar.gz (79MB) was committed by mistake
 # and is still in history; see the uncommit note in NEXT_APP_PLAN.md.
 data/*.tar.gz
 data/*.tar
@@ -55,10 +55,10 @@ Thumbs.db
 # Claude Design reference mockup (not source)
 Mova Bus App (standalone).html
 
-# Private manager comments — NEVER commit (per instruction)
+# Private manager comments: NEVER commit (per instruction)
 additional.txt
 
-# Course materials & Word deliverables — kept out of the code repo (sent by email).
+# Course materials & Word deliverables: kept out of the code repo (sent by email).
 # The technical documentation is delivered by email; to include it in the repo,
 # run: git add -f ტექნიკური_დოკუმენტაცია.docx
 *.docx

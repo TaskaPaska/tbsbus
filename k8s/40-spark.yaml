@@ -2,7 +2,7 @@
 # ttc/spark=true node (forge + 2 laptops = 3 workers). The feature job is distributed across
 # this cluster (see 50-...job).
 #
-# Note: master/worker DNS registration for Spark standalone is delicate on k8s — on the first
+# Note: master/worker DNS registration for Spark standalone is delicate on k8s, on the first
 # run check the master UI (NodePort 30808): it should show 3 Alive Workers. When a worker fails
 # to register it is usually a SPARK_MASTER_HOST / headless DNS matter.
 apiVersion: v1
@@ -11,7 +11,7 @@ metadata:
   name: spark-master
   namespace: ttc
 spec:
-  clusterIP: None            # headless — the pod's stable DNS: spark-master.ttc.svc
+  clusterIP: None            # headless, giving the pod stable DNS: spark-master.ttc.svc
   selector: { app: spark-master }
   ports:
     - { name: rpc, port: 7077, targetPort: 7077 }

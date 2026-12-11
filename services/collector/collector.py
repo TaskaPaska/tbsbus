@@ -1,4 +1,4 @@
-"""TTC data collection — phase 1.
+"""TTC data collection: phase 1.
 
 Collected into:
   data/raw/arrival-times/YYYY-MM-DD.jsonl   one record per stop
@@ -66,7 +66,7 @@ class Collector:
         self.route_ids: List[str] = tracked.get("route_ids") or tracked.get("routes", [])
         self.arrivals = JsonlWriter(config.DATA_DIR / "arrival-times")
         self.positions = JsonlWriter(config.DATA_DIR / "positions")
-        # Kafka is optional — a no-op when bootstrap is empty (JSONL only).
+        # Kafka is optional: a no-op when bootstrap is empty (JSONL only).
         self.kafka = KafkaSink(config.KAFKA_BOOTSTRAP)
         self._skip_positions: set = set()
         # A 500 can mean a server fault or a route/direction that simply does not exist. To
@@ -116,7 +116,7 @@ class Collector:
         for route_id in self.route_ids:
             for forward in directions:
                 if (route_id, forward) in self._skip_positions:
-                    continue  # a pair we already know fails — skip it
+                    continue  # a pair we already know fails: skip it
                 try:
                     payload = self.client.positions(route_id, forward=forward)
                     record = {

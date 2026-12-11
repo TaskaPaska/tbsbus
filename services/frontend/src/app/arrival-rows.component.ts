@@ -6,7 +6,7 @@ import { bigLabel, deltaVsOfficial, isNow, roundMin } from './format';
 
 // One arrival row. The headline number is our model's prediction; underneath it, how far that
 // is from TTC's *official* prediction (not the timetable). That makes clear this is our own
-// estimate rather than a repeat of the official one — the old UI put the two in "AI vs TTC"
+// estimate rather than a repeat of the official one: the old UI put the two in "AI vs TTC"
 // columns, competing with each other.
 @Component({
   selector: 'app-arrival-rows',
@@ -16,7 +16,7 @@ import { bigLabel, deltaVsOfficial, isNow, roundMin } from './format';
     <div class="rows">
       <div class="row" *ngFor="let a of arrivals; trackBy: track">
         <span class="route-badge num">{{ a.route }}</span>
-        <span class="dest">{{ a.headsign || '—' }}</span>
+        <span class="dest">{{ a.headsign || ', ' }}</span>
         <span class="times">
           <span class="big num" [class.soon]="isSoon(a)">{{ big(a) }}</span>
           <span class="delta num" [class.same]="tone(a) === 'same'">{{ delta(a) }}</span>
@@ -45,7 +45,7 @@ import { bigLabel, deltaVsOfficial, isNow, roundMin } from './format';
 })
 export class ArrivalRowsComponent {
   @Input() arrivals: Arrival[] = [];
-  /** No bar in the list — the card is dense enough; the detail view does show one. */
+  /** No bar in the list: the card is dense enough; the detail view does show one. */
   @Input() showBars = false;
 
   private readonly i18n = inject(I18nService);
@@ -57,7 +57,7 @@ export class ArrivalRowsComponent {
   delta(a: Arrival): string { return deltaVsOfficial(a, this.i18n.t())?.text ?? ''; }
   tone(a: Arrival): string { return deltaVsOfficial(a, this.i18n.t())?.tone ?? 'same'; }
 
-  /** How soon the bus is due — over a 30 minute horizon. A visual hint only. */
+  /** How soon the bus is due: over a 30 minute horizon. A visual hint only. */
   fill(a: Arrival): number {
     return Math.max(4, Math.min(100, 100 - (roundMin(a.predicted_min) / 30) * 100));
   }

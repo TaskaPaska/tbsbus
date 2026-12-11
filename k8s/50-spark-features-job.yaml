@@ -1,4 +1,4 @@
-# Distributed feature-engineering Job — spark-submit onto the cluster, result into Postgres
+# Distributed feature-engineering Job: spark-submit onto the cluster, result into Postgres
 # (training_row). client mode: the driver lives in this Job pod; executors on the spark-workers
 # (forge + 2 laptops). driver.host = pod IP (required for client mode on k8s, so executors can
 # find the driver).

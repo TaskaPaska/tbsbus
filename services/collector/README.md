@@ -4,20 +4,20 @@ Phase 1 of the pipeline: poll the TTC API and append raw snapshots to daily JSON
 Nothing downstream exists until data does, so this runs first and always-on (on `atlas`).
 
 ## Files
-- `ttc_client.py` — thin TTC API client.
-- `probe_api.py` — one-shot live check of endpoint shapes (run first, after setting the key).
-- `select_stops.py` — auto-selects the ~30 busiest stops by route density → `tracked_stops.json`
-  (training/collection subset — this is what `collector.py` polls continuously).
-- `list_all_stops.py` — dumps every BUS stop citywide (one cheap `stops()` call, no route
-  scan) → `all_stops.json`. Used by the API's `/stops` for nearest-stop lookup — not polled
+- `ttc_client.py`: thin TTC API client.
+- `probe_api.py`: one-shot live check of endpoint shapes (run first, after setting the key).
+- `select_stops.py`: auto-selects the ~30 busiest stops by route density → `tracked_stops.json`
+  (training/collection subset: this is what `collector.py` polls continuously).
+- `list_all_stops.py`: dumps every BUS stop citywide (one cheap `stops()` call, no route
+  scan) → `all_stops.json`. Used by the API's `/stops` for nearest-stop lookup, not polled
   continuously, just refreshed occasionally (stops rarely change).
-- `collector.py` — the polling loop: arrival-times per stop + positions per route → JSONL.
-- `config.py` — all tunables (env-overridable).
+- `collector.py`: the polling loop: arrival-times per stop + positions per route → JSONL.
+- `config.py`: all tunables (env-overridable).
 
 ## What it stores
 Two streams under `data/raw/` (repo root), one file per UTC day:
-- `arrival-times/YYYY-MM-DD.jsonl` — per stop, per poll (the primary signal for arrival detection).
-- `positions/YYYY-MM-DD.jsonl` — per route/direction, per poll (auxiliary, to confirm arrivals).
+- `arrival-times/YYYY-MM-DD.jsonl`: per stop, per poll (the primary signal for arrival detection).
+- `positions/YYYY-MM-DD.jsonl`: per route/direction, per poll (auxiliary, to confirm arrivals).
 
 Each line is `{"ts", "endpoint", "stop_id"|"route_id", "payload": <full raw response>}`.
 We keep the **full raw payload** on purpose: collection is irreversible, so we lose nothing
@@ -37,7 +37,7 @@ python collector.py           # 4. start collecting (Ctrl-C to stop)
 ```
 
 Re-run `list_all_stops.py` occasionally (e.g. monthly, or after a known TTC route change) to
-pick up new/removed stops — it's not part of the continuous collection loop.
+pick up new/removed stops: it's not part of the continuous collection loop.
 
 ## Tunables (env / `.env`)
 | var | default | meaning |
