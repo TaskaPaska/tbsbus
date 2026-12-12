@@ -120,10 +120,8 @@ def _load(path: Path) -> Dict[Tuple[str, bool], Dict[str, Any]]:
     return by_key
 
 
-def _stop_delta(old: Optional[List[str]], new: Optional[List[str]], names: Dict[str, str]) -> str:
+def _stop_delta(old: List[str], new: List[str], names: Dict[str, str]) -> str:
     """What changed in the stop set; a pure reordering is called out separately."""
-    if old is None or new is None:
-        return "appeared" if old is None else "disappeared"
     gone, added = set(old) - set(new), set(new) - set(old)
     parts = []
     if gone:
@@ -152,15 +150,34 @@ def diff_latest() -> int:
         names = {s["id"]: s["name"] for s in raw}
 
     print(f"Comparing {prev_path.stem} -> {curr_path.stem}")
-    changed = 0
+    changed = 0          # a route whose published shape really moved
+    availability = 0     # an endpoint that started or stopped answering
+    roster = 0           # a route that entered or left the route list
+
     for key in sorted(prev.keys() | curr.keys()):
         rid, forward = key
         o, n = prev.get(key), curr.get(key)
         if o is None or n is None:
             print(f"  route {rid} fwd={forward}: {'added to' if o is None else 'removed from'} the route list")
-            changed += 1
+            roster += 1
             continue
+
         label = f"  route {n.get('short_name') or rid} ({rid}) fwd={forward}"
+
+        # About 140 of the 554 pairs answer 500 every day (directions that do not exist),
+        # and one flipped to answering on 2026-12-12 after two days of errors. That is the
+        # endpoint becoming available, not the route moving, and reporting it as a reroute
+        # would make the alert cry wolf. A change is only a change between two real shapes.
+        had, has = o["stops_sha"] is not None, n["stops_sha"] is not None
+        if had != has:
+            direction = "now answers" if has else "stopped answering"
+            detail = n.get("stops_error") or o.get("stops_error") or ""
+            print(f"{label}: endpoint {direction} (no shape to compare) {detail[:60]}".rstrip())
+            availability += 1
+            continue
+        if not (had and has):
+            continue  # erroring on both days: nothing to say
+
         if o["stops_sha"] != n["stops_sha"]:
             print(f"{label}: STOPS CHANGED -> {_stop_delta(o['stop_ids'], n['stop_ids'], names)}")
             changed += 1
@@ -168,11 +185,19 @@ def diff_latest() -> int:
             print(f"{label}: GEOMETRY CHANGED -> encoded length {o['polyline_len']} -> {n['polyline_len']}")
             changed += 1
 
+    notes = []
+    if availability:
+        notes.append(f"{availability} endpoint availability flip(s)")
+    if roster:
+        notes.append(f"{roster} route(s) added to or removed from the list")
+    if notes:
+        print("  (" + "; ".join(notes) + ": not route changes)")
+
     if not changed:
-        print("  no changes. (Either TTC published nothing, or TTC never updates these, "
+        print("  no route changes. (Either TTC published nothing, or TTC never updates these, "
               "only a reroute you can confirm on the ground settles which.)")
     else:
-        print(f"  {changed} change(s): TTC *does* publish route updates, so diffing is a real signal.")
+        print(f"  {changed} route change(s) between two shapes that both exist: a real signal.")
     return changed
 
 
