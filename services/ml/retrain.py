@@ -144,6 +144,14 @@ def record(entry):
 def main():
     ap = argparse.ArgumentParser(description="Rebuild features, retrain, and promote the model if it is better.")
     ap.add_argument("--days", type=int, default=8, help="how many complete days to use (default: 8)")
+    ap.add_argument("--test-days", type=int, default=2,
+                    help="how many of the most recent days to hold out for scoring (default: 2). "
+                         "One day is noisy enough that weather or a holiday decides the gate.")
+    ap.add_argument("--stale-days", type=int, default=21,
+                    help="once the live model is this old, a candidate within --tie-margin of it "
+                         "is promoted rather than losing the tie (default: 21)")
+    ap.add_argument("--tie-margin", type=float, default=0.05,
+                    help="minutes of MAE treated as a tie when the live model is stale (default: 0.05)")
     ap.add_argument("--dry-run", action="store_true", help="evaluate but never replace the live model")
     ap.add_argument("--keep-csv", type=Path, help="keep the generated training CSV here instead of a temp file")
     args = ap.parse_args()
@@ -169,9 +177,13 @@ def main():
     df = pd.read_csv(csv_path, usecols=USECOLS, dtype=DTYPES)
     df["day"] = df["ts"].str.slice(0, 10)
     df.drop(columns=["ts"], inplace=True)
-    test_day = df["day"].max()
-    train, test = df[df["day"] < test_day], df[df["day"] == test_day]
-    log(f"{len(df):,} rows total | train {len(train):,} | test {len(test):,} (held out {test_day})")
+    all_days = sorted(df["day"].unique())
+    n_test = max(1, min(args.test_days, len(all_days) - 1))
+    test_days = all_days[-n_test:]
+    test_day = test_days[-1]
+    train, test = df[~df["day"].isin(test_days)], df[df["day"].isin(test_days)]
+    log(f"{len(df):,} rows total | train {len(train):,} | test {len(test):,} "
+        f"(held out {', '.join(test_days)})")
     if train.empty or test.empty:
         sys.exit("empty train or test split")
 
@@ -201,11 +213,27 @@ def main():
 
     beats_operator = candidate < operator
     beats_current = current is None or candidate < current
-    promote = beats_operator and beats_current and not args.dry_run
+
+    # The old gate was "strictly better than the live model", which makes the incumbent
+    # win every tie for ever. In practice it rejected candidates by 0.0087 min (half a
+    # second) and left a model from 2026-11-15 serving into December. Once the live model
+    # is genuinely old, a candidate that is not meaningfully worse should win instead: it
+    # has seen weeks of traffic the incumbent never did.
+    age_days = ((time.time() - MODEL_PATH.stat().st_mtime) / 86400.0) if MODEL_PATH.exists() else None
+    stale = age_days is not None and age_days >= args.stale_days
+    within_tie = current is not None and candidate < current + args.tie_margin
+    refresh = bool(stale and within_tie and beats_operator and not beats_current)
+
+    promote = beats_operator and (beats_current or refresh) and not args.dry_run
 
     reason = ("dry-run" if args.dry_run else
               "worse than operator baseline" if not beats_operator else
+              f"refresh: live model {age_days:.0f} days old, candidate within "
+              f"{args.tie_margin} min" if refresh else
               "worse than the model already live" if not beats_current else "promoted")
+    if age_days is not None:
+        log(f"live model age   : {age_days:.1f} days"
+            + (f" (stale, >= {args.stale_days})" if stale else ""))
 
     if promote:
         backup = MODEL_PATH.with_name(f"model.joblib.prev")
@@ -222,6 +250,7 @@ def main():
     record({
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "days": len(files),
         "train_rows": int(len(train)), "test_rows": int(len(test)), "test_day": test_day,
+        "test_days": test_days, "model_age_days": round(age_days, 1) if age_days is not None else None,
         "operator_mae": round(operator, 4),
         "current_mae": round(current, 4) if current is not None else None,
         "candidate_mae": round(candidate, 4),
@@ -233,4 +262,17 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # A crash used to leave no trace in the history file, so a run that died (as the
+    # 2026-11-29 one did, on a torn JSONL line) was invisible unless you read the journal.
+    # Record the failure, then re-raise so systemd still marks the unit failed.
+    try:
+        main()
+    except SystemExit as e:
+        if e.code not in (0, None):
+            record({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "promoted": False,
+                    "reason": f"exited: {e.code}", "failed": True})
+        raise
+    except BaseException as e:
+        record({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "promoted": False,
+                "reason": f"{type(e).__name__}: {e}"[:300], "failed": True})
+        raise
