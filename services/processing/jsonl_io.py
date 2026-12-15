@@ -17,11 +17,25 @@ Two things are deliberate:
 
 Decoding uses errors="replace" so that malformed bytes surface as a rejected line here
 rather than as a UnicodeDecodeError thrown from the middle of the file iterator.
+
+Files may be plain .jsonl or gzipped .jsonl.gz, and callers do not need to care which:
+the archive is compressed in place as it ages (compress_archive.py), and this reader
+picks the opener from the suffix. The tolerance above still applies to a .gz, except
+that a truncated member raises here rather than yielding a half line, because gzip
+checks its own integrity.
 """
+import gzip
 import json
 import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator
+
+
+def _open_text(path: Path):
+    """Open .jsonl or .jsonl.gz as text, decoding leniently either way."""
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
 
 
 def iter_records(paths: Iterable[Path], label: str = "jsonl") -> Iterator[Dict[str, Any]]:
@@ -35,7 +49,7 @@ def iter_records(paths: Iterable[Path], label: str = "jsonl") -> Iterator[Dict[s
     for path in paths:
         path = Path(path)
         bad = ok = 0
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        with _open_text(path) as fh:
             for line in fh:
                 if not line.strip():
                     continue  # a trailing newline is not corruption

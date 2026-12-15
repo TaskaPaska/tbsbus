@@ -1,0 +1,17 @@
+# /etc/systemd/system/ttc-compress.timer
+# Daily, at 05:00 UTC (09:00 Tbilisi). Deliberately after the 04:00 route-shape snapshot
+# and well clear of the Sunday 03:00 retrain, so the three jobs never contend for the box.
+#
+# Compressing only what is at least two days old means the file the collector currently
+# holds open, and yesterday's, are never touched.
+[Unit]
+Description=Daily compression of the TBS Bus raw archive
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+# A power cut should delay housekeeping, not skip it: the disk pressure does not go away.
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+# /etc/systemd/system/ttc-compress.service
+# Gzip the raw JSONL archive in place once it is a couple of days old.
+# The archive only ever grew (~345 MB/day) and was heading for a full disk; these files
+# compress about 21x, so this is what keeps months of history affordable.
+[Unit]
+Description=TBS Bus: compress the aged raw JSONL archive
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/home/atlas/tbsbus/services/collector
+ExecStart=/home/atlas/tbsbus/services/collector/.venv/bin/python compress_archive.py
+Environment=DATA_DIR=/home/atlas/tbsbus/data/raw
+
+# A normal day compresses one or two files in seconds; the generous timeout is only for
+# the first run, which has months of backlog to work through.
+TimeoutStartSec=6h
+# Memory use is a 1 MiB copy buffer, not the file; the cap is a guard, not a budget.
+MemoryMax=256M
+# The collector must never be starved by housekeeping: it is the only irreplaceable job.
+Nice=15
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+
+[Install]
+WantedBy=multi-user.target

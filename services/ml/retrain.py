@@ -59,9 +59,12 @@ def recent_days(n):
     today = date.today()
     out = []
     for i in range(1, n + 60):           # look past gaps, not just the last n calendar days
-        f = ARRIVALS_DIR / f"{today - timedelta(days=i)}.jsonl"
-        if f.exists() and f.stat().st_size > 0:
-            out.append(f)
+        day = today - timedelta(days=i)
+        # Older days are gzipped in place by compress_archive.py; take whichever exists.
+        for f in (ARRIVALS_DIR / f"{day}.jsonl", ARRIVALS_DIR / f"{day}.jsonl.gz"):
+            if f.exists() and f.stat().st_size > 0:
+                out.append(f)
+                break
         if len(out) == n:
             break
     return sorted(out)
