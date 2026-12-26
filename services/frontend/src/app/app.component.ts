@@ -45,7 +45,6 @@ export class AppComponent implements OnInit, OnDestroy {
   locating = false;
   geoError = '';
   loadError = '';
-  clock = '';
   showNote = true;
 
   private timer?: number;
@@ -55,27 +54,41 @@ export class AppComponent implements OnInit, OnDestroy {
       next: (res) => { this.stops = res.stops ?? []; this.refresh(); },
       error: () => { this.loadError = this.i18n.t().loadStopsError; },
     });
-    this.tick();
     this.timer = window.setInterval(() => {
-      this.tick();
-      // The selected stop must be live; the cache does not refresh the others indefinitely.
-      if (this.selected) { this.store.request(this.selected.id, true); }
+      // A background tab would only spend TTC calls on times nobody is reading.
+      if (!document.hidden) { this.refreshShown(true); }
     }, REFRESH_MS);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   ngOnDestroy(): void {
     if (this.timer) { clearInterval(this.timer); }
+    document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
-  private tick(): void {
+  private readonly onVisibility = (): void => {
+    if (!document.hidden) { this.refreshShown(); }
+  };
+
+  /** Reload every stop whose times are on screen: the selected one and the loaded cards. */
+  private refreshShown(force = false): void {
+    if (this.selected) { this.store.request(this.selected.id, force); }
+    this.visible.forEach((s, i) => {
+      if (i < PREFETCH || this.store.get(s.id).at) { this.store.request(s.id, force); }
+    });
+  }
+
+  /** The time of the last successful load, not the current time. */
+  get updatedAt(): string {
+    const at = this.store.lastSuccess();
+    if (!at) { return ''; }
     // hour12 is forced off: ka-GE resolves to a 12-hour clock, and Georgia uses 24-hour.
-    this.clock = new Date().toLocaleTimeString(this.i18n.lang() === 'ka' ? 'ka-GE' : 'en-GB',
+    return new Date(at).toLocaleTimeString(this.i18n.lang() === 'ka' ? 'ka-GE' : 'en-GB',
       { hour: '2-digit', minute: '2-digit', hour12: false });
   }
 
   setLang(l: Lang): void {
     this.i18n.set(l);
-    this.tick();
     // Headsigns are translated by TTC, so the cached ones are in the old language now.
     this.store.clear();
     this.refresh();

@@ -30,6 +30,9 @@ export class ArrivalsStore {
   /** Redraw trigger: on a cache change, templates re-read get(). */
   readonly version = signal(0);
 
+  /** When a prediction last loaded successfully (epoch ms), 0 before the first one. */
+  readonly lastSuccess = signal(0);
+
   get(stopId: string): ArrivalsState {
     return this.cache.get(stopId) ?? EMPTY;
   }
@@ -50,7 +53,10 @@ export class ArrivalsStore {
       this.running++;
       this.set(id, { ...this.get(id), loading: true, error: '' });
       this.api.predict(id, this.i18n.lang()).subscribe({
-        next: (res) => this.finish(id, { arrivals: res.arrivals ?? [], loading: false, error: '', at: Date.now() }),
+        next: (res) => {
+          this.lastSuccess.set(Date.now());
+          this.finish(id, { arrivals: res.arrivals ?? [], loading: false, error: '', at: Date.now() });
+        },
         error: (e) => this.finish(id, {
           arrivals: [], loading: false, at: Date.now(),
           error: e?.error?.error || 'error',

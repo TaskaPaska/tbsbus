@@ -64,8 +64,8 @@
           </button>
         </div>
 
-        <p class="row-status" *ngIf="store.get(s.id).loading">{{ i18n.t().loading }}</p>
-        <p class="row-status" *ngIf="!store.get(s.id).loading && store.get(s.id).at && !store.get(s.id).arrivals.length">
+        <p class="row-status" *ngIf="store.get(s.id).loading && !store.get(s.id).at">{{ i18n.t().loading }}</p>
+        <p class="row-status" *ngIf="store.get(s.id).at && !store.get(s.id).arrivals.length">
           {{ i18n.t().noArrivals }}
         </p>
         <app-arrival-rows [arrivals]="store.get(s.id).arrivals.slice(0, 3)"></app-arrival-rows>
@@ -77,8 +77,8 @@
     <app-map [stops]="stops" [selectedId]="selected?.id ?? null" [userPos]="userPos"
              (stopPicked)="select($event)"></app-map>
 
-    <div class="map-chip">
-      <span>{{ i18n.t().updated }} <span class="num">{{ clock }}</span></span>
+    <div class="map-chip" *ngIf="updatedAt as time">
+      <span>{{ i18n.t().updated }} <span class="num">{{ time }}</span></span>
     </div>
 
     <div class="detail" *ngIf="selected as sel">
