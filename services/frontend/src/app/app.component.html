@@ -4,11 +4,6 @@
     <span class="tagline">{{ i18n.t().tagline }}</span>
   </div>
 
-  <div class="live" *ngIf="stops.length">
-    <span class="pulse"></span>
-    <span class="num">{{ stops.length }}</span>&nbsp;<span>{{ i18n.t().stops }}</span>
-  </div>
-
   <div class="seg" role="group" aria-label="Language">
     <button type="button" class="seg-opt" [class.on]="i18n.lang() === 'ka'"
             (click)="setLang('ka')">ქარ</button>
@@ -83,8 +78,6 @@
              (stopPicked)="select($event)"></app-map>
 
     <div class="map-chip">
-      <span class="num">{{ stops.length }}</span>&nbsp;<span>{{ i18n.t().stops }}</span>
-      <span class="sep">·</span>
       <span>{{ i18n.t().updated }} <span class="num">{{ clock }}</span></span>
     </div>
 

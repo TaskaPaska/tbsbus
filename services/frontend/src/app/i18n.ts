@@ -17,7 +17,6 @@ export interface Strings {
   min: string;
   now: string;
   routes: string;
-  stops: string;
   noArrivals: string;
   loading: string;
   loadStopsError: string;
@@ -59,7 +58,6 @@ const KA: Strings = {
   min: 'წთ',
   now: 'ახლა',
   routes: 'მარშრუტი',
-  stops: 'გაჩერება',
   noArrivals: 'ამ გაჩერებაზე ახლა რეისი არ ჩანს.',
   loading: 'იტვირთება…',
   loadStopsError: 'გაჩერებების სია ვერ ჩაიტვირთა.',
@@ -102,7 +100,6 @@ const EN: Strings = {
   min: 'min',
   now: 'now',
   routes: 'routes',
-  stops: 'stops',
   noArrivals: 'No buses showing here right now.',
   loading: 'Loading…',
   loadStopsError: 'Could not load the stop list.',
