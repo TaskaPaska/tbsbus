@@ -1,37 +1,52 @@
-# tbsbus
+# TBS·Bus
 
-Real-time Tbilisi bus arrival predictions and a nearest-stop lookup. A personal
-navigation tool: accurate live arrival info for whichever stop I'm near, anywhere in
-the city.
+**When is your bus in Tbilisi actually coming?** Pick a stop, or let it find the ones
+near you, and see live arrival predictions.
 
-Live: **https://tbsbus.com**
+### 👉 [tbsbus.com](https://tbsbus.com)
 
-> **Status:** actively developed, personal-use scope. This repo continues from a
-> bachelor's thesis proof-of-concept,
-> [`tbilisi-bus-stats`](https://github.com/TaskaPaska/tbilisi-bus-stats) (Caucasus
-> University), now archived, which demonstrated a distributed Big Data pipeline
-> (Kafka, Spark, k3s) for the same underlying problem. This repo inherits that
-> codebase as a starting point and is narrowing scope and architecture toward what a
-> single-user app actually needs; expect the stack described below to simplify over
-> time rather than match the thesis's distributed design.
+![TBS·Bus: stops with live arrival predictions next to a map of Tbilisi](docs/assets/shot_desktop.jpg)
+
+I built it as my personal navigation tool, but anyone can use it. If a prediction is
+wrong at your stop, [open an issue](https://github.com/TaskaPaska/tbsbus/issues) with
+the stop and the bus number, it really helps!
+
+> Unofficial project, not affiliated with the Tbilisi Transport Company (TTC).
 
 ---
 
 ## What it does
 
-- Live arrival predictions vs. the TTC operator's own real-time predictions and
-  schedule: the ML model beats both baselines (best so far: **1.83 min MAE** vs. the
-  operator's **3.33 min MAE**).
-- Nearest-stop lookup across every stop in the city (not just the tracked training
-  subset): geolocate and get predictions for whichever stop you're near.
-- Planned next: route-change/disruption detection and a personal quality/health view.
+- **Live predictions for every stop in the city**, from my own model, shown next to how
+  much they differ from the official estimate
+- **Nearest stops** by your location, plus search and favorites
+- **Georgian and English**, on phone and desktop
 
-## Origin
+Planned next: route-change/disruption detection and a personal quality/health view.
+
+## How accurate is it?
+
+Average error on a held-out day (about 900,000 predictions, September 2026):
+
+| | Off by, on average |
+|---|---|
+| **TBS·Bus model** | **2.0 min** |
+| TTC's own live estimate | 3.9 min |
+
+The further away the bus is, the bigger the difference: when TTC says 10-20 minutes,
+the model is off by 2.4 min and TTC by 5.4. The model is retrained every week. Details
+are in [how the prediction works](docs/prediction-pipeline-explained.md).
+
+## How it works
 
 The API doesn't return an actual arrival time: only minutes remaining. So the core
 of the system is **arrival reconstruction**: for a (stop, route, direction), the
 predicted-minutes series is tracked as it decreases toward zero, and that point is
 taken as the actual arrival. Models are trained on labels built this way.
+
+This repo continues from my bachelor's thesis at Caucasus University,
+[`tbilisi-bus-stats`](https://github.com/TaskaPaska/tbilisi-bus-stats) (archived), which
+demonstrated a distributed pipeline (Kafka, Spark, k3s) for the same problem.
 
 ## Architecture (inherited, being simplified)
 
@@ -105,7 +120,11 @@ cd services/frontend && npm install && npm start
 | Kafka (from host) | `29092` |
 | Spark master UI | `8080` |
 
-## Public demo
+## Hosting
 
-**https://tbsbus.com** is served from this repo (Flask API + frontend), via a
+[tbsbus.com](https://tbsbus.com) is served from this repo (Flask API + frontend), via a
 Cloudflare Tunnel. Postgres, Kafka, and Spark are not exposed.
+
+## License
+
+[MIT](LICENSE)
